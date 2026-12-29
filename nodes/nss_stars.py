@@ -91,13 +91,14 @@ def build_star_node_group() -> bpy.types.NodeTree:
     del_sel.location = (-400, 350)
     del_sel.operation = 'AND'
     links.new(group_in.outputs['Main Only'], del_sel.inputs[0])
-    links.new(not_main.outputs['Value'], del_sel.inputs[1])
+    # выход единственный — по индексу: имя сокета менялось между версиями
+    links.new(not_main.outputs[0], del_sel.inputs[1])
 
     dele = nodes.new('GeometryNodeDeleteGeometry')
     dele.location = (-250, 200)
     dele.domain = 'POINT'
     links.new(group_in.outputs['Geometry'], dele.inputs['Geometry'])
-    links.new(del_sel.outputs['Value'], dele.inputs['Selection'])
+    links.new(del_sel.outputs[0], dele.inputs['Selection'])
 
     # --- инстансинг ---
     ico = nodes.new('GeometryNodeMeshIcoSphere')
