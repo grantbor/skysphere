@@ -17,18 +17,72 @@ from __future__ import annotations
 
 import bpy
 
-from ..astro.constellations import (
-    build_edge_mesh_data,
-    load_extra_stars,
-    load_lines,
-)
-from ..astro.layout import celestial_to_position
+from ..astro.constellations import load_extra_stars, load_lines
+from ..astro.layout import celestial_to_position, subdivide_arc
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 from ..nodes.nss_constlines import build_constline_node_group
 from . import GENERATED_TAG
 from .starfield import _load_stars
 
 OBJECT_NAME = "NightSkyConstellations"
+
+#: максимальный шаг разбивки дуг созвездий (градусы). Линии идут по
+#: большим кругам сферы: без разбиения Mesh to Curve соединяет звёзды
+#: прямыми хордами, и на длинных дугах (Пегас–Писцы 60–90°) линия
+#: провисает внутрь сферы (на R=100 м прогиб хорды 90° ≈ 29 м).
+#: Разбиение на сегменты ≤2° делает хорду неотличимой от дуги; Mesh to
+#: Curve склеивает связанные рёбра в один сплайн, пунктир Curve to Points
+#: идёт ровно по сфере.
+SUBDIVIDE_ARC_DEG = 2.0
+
+
+def _build_subdivided_edges(
+    polylines: list[list[int]],
+    hr_to_position: dict[int, tuple[float, float, float]],
+    radius_m: float,
+) -> tuple[list[tuple[float, float, float]], list[tuple[int, int]]]:
+    """Полилинии HR-номеров → вершины/рёбра mesh с дугами по большим кругам.
+
+    Пропущенная звезда разрывает цепь (как build_edge_mesh_data); вершины
+    дедуплицируются по координатам (звезда может входить в несколько фигур
+    и в точки перегиба соседних сегментов).
+    """
+    verts: list[tuple[float, float, float]] = []
+    edges: list[tuple[int, int]] = []
+    index_by_key: dict[tuple[float, float, float], int] = {}
+
+    def add_chain(chain: list[tuple[float, float, float]]) -> None:
+        prev: int | None = None
+        for pos in chain:
+            key = tuple(round(c, 6) for c in pos)
+            idx = index_by_key.get(key)
+            if idx is None:
+                idx = len(verts)
+                index_by_key[key] = idx
+                verts.append(pos)
+            if prev is not None and idx != prev:
+                edges.append((prev, idx))
+            prev = idx
+
+    for poly in polylines:
+        chain: list[tuple[float, float, float]] = []
+        for hr in poly:
+            pos = hr_to_position.get(hr)
+            if pos is None:  # разрыв: звезда отсутствует в модели
+                if len(chain) >= 2:
+                    add_chain(chain)
+                chain = []
+                continue
+            if not chain:
+                chain.append(pos)
+                continue
+            arc = subdivide_arc(chain[-1], pos, radius_m, SUBDIVIDE_ARC_DEG)
+            if len(arc) >= 2:
+                chain.extend(arc[1:])
+            # len(arc) < 2: совпадающие звёзды подряд — точка уже в цепи
+        if len(chain) >= 2:
+            add_chain(chain)
+    return verts, edges
 
 
 def build(context, settings) -> bpy.types.Object:
@@ -61,7 +115,7 @@ def build(context, settings) -> bpy.types.Object:
         for group in load_lines().values()
         for poly in group
     ]
-    verts, edges = build_edge_mesh_data(polylines, hr_to_position)
+    verts, edges = _build_subdivided_edges(polylines, hr_to_position, settings.sphere_radius)
 
     mesh = bpy.data.meshes.new(OBJECT_NAME)
     mesh.from_pydata(verts, edges, [])

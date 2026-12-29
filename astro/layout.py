@@ -95,6 +95,23 @@ def star_dot_radius(
     raise ValueError(f"неизвестный режим размера: {mode!r}")
 
 
+def subdivide_arc(
+    v1: tuple[float, float, float],
+    v2: tuple[float, float, float],
+    radius_m: float,
+    max_step_deg: float,
+) -> list[tuple[float, float, float]]:
+    """Точки большой круговой дуги v1 → v2 с угловым шагом ≤ max_step_deg.
+
+    Тонкая обёртка над sample_arc_dots: spacing переводится из градусов
+    в длину дуги. Возвращает точки включая концы (концы лежат точно на
+    сфере). Почти совпадающие векторы → [v1]; антиподальные → ValueError.
+    """
+    if max_step_deg <= 0.0:
+        raise ValueError("max_step_deg должен быть положительным")
+    return sample_arc_dots(v1, v2, radius_m, math.radians(max_step_deg) * radius_m)
+
+
 def sample_arc_dots(
     v1: tuple[float, float, float],
     v2: tuple[float, float, float],

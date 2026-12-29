@@ -14,7 +14,16 @@ from astro.layout import (
     celestial_to_position,
     sample_arc_dots,
     star_dot_radius,
+    subdivide_arc,
 )
+
+
+def _angle_deg(p: tuple[float, float, float], q: tuple[float, float, float]) -> float:
+    """Угол между векторами в градусах (для тестов разбиения дуг)."""
+    n1 = math.sqrt(sum(c * c for c in p))
+    n2 = math.sqrt(sum(c * c for c in q))
+    dot = sum(a * b / (n1 * n2) for a, b in zip(p, q))
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot))))
 
 
 class TestCelestialToPosition(unittest.TestCase):
@@ -143,6 +152,59 @@ class TestSampleArcDots(unittest.TestCase):
     def test_antipodal_rejected(self):
         with self.assertRaises(ValueError):
             sample_arc_dots((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), 100.0, 10.0)
+
+
+class TestSubdivideArc(unittest.TestCase):
+    """astro.layout.subdivide_arc: разбивка дуг по большим кругам."""
+
+    def test_90deg_arc_step_2deg(self):
+        v1 = (100.0, 0.0, 0.0)
+        v2 = (0.0, 100.0, 0.0)
+        points = subdivide_arc(v1, v2, 100.0, 2.0)
+        # 90° / 2° = 45 сегментов → 46 точек
+        self.assertEqual(len(points), 46)
+        self.assertAlmostEqual(points[0][0], 100.0, delta=1e-6)
+        self.assertAlmostEqual(points[0][1], 0.0, delta=1e-6)
+        self.assertAlmostEqual(points[-1][1], 100.0, delta=1e-6)
+        total = 0.0
+        for p, q in zip(points, points[1:]):
+            step = _angle_deg(p, q)
+            self.assertLessEqual(step, 2.0 + 1e-6)
+            total += step
+        self.assertAlmostEqual(total, 90.0, delta=1e-6)
+        for p in points:
+            self.assertAlmostEqual(math.sqrt(sum(c * c for c in p)), 100.0,
+                                   delta=1e-6)
+
+    def test_finer_step_more_points(self):
+        v1 = (100.0, 0.0, 0.0)
+        v2 = (0.0, 100.0, 0.0)
+        coarse = subdivide_arc(v1, v2, 100.0, 4.0)
+        fine = subdivide_arc(v1, v2, 100.0, 1.0)
+        self.assertLess(len(coarse), len(fine))
+
+    def test_step_larger_than_arc_gives_endpoints_only(self):
+        # 10° дуга, шаг 30° → n = round(1/3) = 0 → max(1, 0) = 1 сегмент
+        v1 = (100.0, 0.0, 0.0)
+        dec10 = math.radians(10.0)
+        v2 = (100.0 * math.cos(dec10), 100.0 * math.sin(dec10), 0.0)
+        points = subdivide_arc(v1, v2, 100.0, 30.0)
+        self.assertEqual(len(points), 2)
+        self.assertAlmostEqual(points[0][0], 100.0, delta=1e-6)
+
+    def test_identical_vectors(self):
+        v = (0.0, 0.0, 100.0)
+        points = subdivide_arc(v, v, 100.0, 2.0)
+        self.assertEqual(len(points), 1)
+        self.assertAlmostEqual(points[0][2], 100.0, delta=1e-9)
+
+    def test_invalid_step(self):
+        with self.assertRaises(ValueError):
+            subdivide_arc((100.0, 0.0, 0.0), (0.0, 100.0, 0.0), 100.0, 0.0)
+
+    def test_antipodal_rejected(self):
+        with self.assertRaises(ValueError):
+            subdivide_arc((100.0, 0.0, 0.0), (-100.0, 0.0, 0.0), 100.0, 2.0)
 
 
 if __name__ == "__main__":
