@@ -5,12 +5,13 @@
 Полноценная генерация геометрии — этап 3.
 """
 
+import bpy
 from bpy.props import (
     BoolProperty,
     EnumProperty,
     FloatProperty,
-    IntProperty,
     PointerProperty,
+    StringProperty,
 )
 from bpy.types import Operator, Panel, PropertyGroup
 
@@ -36,10 +37,14 @@ class NightSkySettings(PropertyGroup):
         min=-180.0,
         max=180.0,
     )
-    date_time_utc: IntProperty(
+    date_time_utc: StringProperty(
         name="Дата/время (UTC)",
-        subtype="DATE_TIME",
-        default=946684800,  # 2000-01-01 00:00 UTC
+        default="2000-01-01 00:00:00",
+        description=(
+            "Момент наблюдения в формате YYYY-MM-DD HH:MM:SS (UTC). "
+            "Примечание: IntProperty subtype='DATE_TIME' не поддерживается "
+            "в Blender 5.3 — используем ISO-строку."
+        ),
     )
     star_size_mode: EnumProperty(
         name="Размер звёзд",
@@ -80,32 +85,99 @@ class NightSkySettings(PropertyGroup):
 
 
 class NIGHTSKY_OT_generate(Operator):
-    """Построить/перестроить модель неба (заглушка этапа 1)"""
+    """Построить/перестроить модель неба (этап 3b: звёздное поле)"""
 
     bl_idname = "nightsky.generate"
     bl_label = "Сгенерировать небо"
 
     def execute(self, context):
-        self.report({"WARNING"}, "Генерация будет реализована на этапе 3")
-        return {"CANCELLED"}
+        from .. import gen
+        try:
+            gen.generate(context)
+        except Exception as exc:  # noqa: BLE001
+            self.report({"ERROR"}, f"Ошибка генерации: {exc}")
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Модель неба построена")
+        return {"FINISHED"}
+
+
+class NIGHTSKY_PT_main(Panel):
+    """Панель параметров Night Sky в N-sidebar View3D."""
+
+    bl_idname = "VIEW3D_PT_nightsky"
+    bl_label = "Night Sky"
+
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = 'Night Sky'
+
+    def draw(self, context):
+        layout = self.layout
+        settings = context.scene.night_sky
+
+        box = layout.box()
+        box.label(text="Точка наблюдения", icon='EMPTY_AXIS')
+        box.prop(settings, "latitude")
+        box.prop(settings, "longitude")
+        box.prop(settings, "date_time_utc")
+        box.prop(settings, "sphere_radius")
+
+        box = layout.box()
+        box.label(text="Небо", icon='MAT_SPHERE_SKY')
+        box.prop(settings, "star_size_mode")
+        box.prop(settings, "show_constellations")
+        box.prop(settings, "show_asterisms")
+        box.prop(settings, "show_planets")
+        box.prop(settings, "show_ecliptic")
+
+        box = layout.box()
+        box.label(text="Луна", icon='SPHERE')
+        box.prop(settings, "show_moon")
+        if settings.show_moon:
+            box.prop(settings, "moon_visual_scale")
+
+        box = layout.box()
+        box.label(text="Окружение", icon='WORLD')
+        box.prop(settings, "horizon_mode")
+        box.prop(settings, "sky_rotation_speed")
+
+        layout.operator("nightsky.generate", icon='FILE_REFRESH')
 
 
 classes = (
     NightSkySettings,
     NIGHTSKY_OT_generate,
+    NIGHTSKY_PT_main,
 )
 
 
 def register():
-    from bpy.utils import register_class
-    for cls in classes:
-        register_class(cls)
+    """Идемпотентная регистрация.
+
+    Защита от 'register_class(...): already registered as a subclass':
+    повторный register() того же модуля не дублирует классы, а старая копия
+    аддона, оставшаяся в Blender, даёт внятную ошибку вместо RuntimeError.
+    """
     from bpy.types import Scene
-    Scene.night_sky = PointerProperty(type=NightSkySettings)
+    for cls in classes:
+        existing = getattr(bpy.types, cls.__name__, None)
+        if existing is cls:
+            continue  # уже зарегистрирован этим же классом
+        if existing is not None:
+            raise RuntimeError(
+                f"{cls.__name__} уже зарегистрирован другим модулем — в Blender "
+                "осталась старая копия аддона. Удалите/отключите её "
+                "(Preferences → Add-ons) и перезапустите Blender."
+            )
+        bpy.utils.register_class(cls)
+    if not hasattr(Scene, "night_sky"):
+        Scene.night_sky = PointerProperty(type=NightSkySettings)
 
 
 def unregister():
-    from bpy.utils import unregister_class
-    del Scene.night_sky
+    from bpy.types import Scene
+    if hasattr(Scene, "night_sky"):
+        del Scene.night_sky
     for cls in reversed(classes):
-        unregister_class(cls)
+        if getattr(bpy.types, cls.__name__, None) is cls:
+            bpy.utils.unregister_class(cls)

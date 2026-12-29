@@ -66,3 +66,26 @@ def lst_degrees(jd: float, lon_east_deg: float) -> float:
     :param lon_east_deg: долгота, положительная к востоку
     """
     return (gmst_degrees(jd) + lon_east_deg) % 360.0
+
+
+#: Поддерживаемые ISO-форматы строки даты/времени из UI
+_DATE_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d")
+
+
+def parse_utc(value: str) -> datetime:
+    """Разбор ISO-строки «YYYY-MM-DD HH:MM[:SS]» в datetime (UTC).
+
+    Иначе бросает ValueError (оператор UI репортит это как ERROR).
+    В Blender 5.3 IntProperty subtype='DATE_TIME' не регистрируется,
+    поэтому в настройках используется строка.
+    """
+    text = value.strip()
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    raise ValueError(
+        f"не удалось разобрать дату/время UTC: {value!r} "
+        "(ожидается формат YYYY-MM-DD HH:MM:SS)"
+    )

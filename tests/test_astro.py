@@ -135,5 +135,27 @@ class TestMoonPhaseIndex(unittest.TestCase):
         self.assertEqual(min(idx), 0)
 
 
+class TestParseUTC(unittest.TestCase):
+    def test_full_iso(self):
+        dt = ts.parse_utc("2000-01-01 00:00:00")
+        self.assertEqual(dt, datetime(2000, 1, 1, tzinfo=timezone.utc))
+
+    def test_shorter_formats(self):
+        self.assertEqual(
+            ts.parse_utc("2026-12-29 12:30"),
+            datetime(2026, 12, 29, 12, 30, tzinfo=timezone.utc),
+        )
+        self.assertEqual(
+            ts.parse_utc("2026-12-29"),
+            datetime(2026, 12, 29, tzinfo=timezone.utc),
+        )
+
+    def test_invalid(self):
+        with self.assertRaises(ValueError):
+            ts.parse_utc("not a date")
+        with self.assertRaises(ValueError):
+            ts.parse_utc("")
+
+
 if __name__ == "__main__":
     unittest.main()
