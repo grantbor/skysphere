@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Слои неба: эклиптика и линия горизонта (этап 3d, bpy-слой).
 
-Оба слоя — замкнутые полилинии на сфере, отрисованные той же GN-группой
-точек, что и линии созвездий (NSS_ConstLines): edges mesh → Mesh to
-Curve → Curve to Points (шаг Gap) → икосферы радиуса Radius. Каждая
-группа строится отдельным экземпляром (независимые Gap/Radius/Material
+Оба слоя — замкнутые полилинии на сфере, но отрисованы по-разному:
+
+* Эклиптика — NSS_DashLine: штрихи-цилиндры вдоль касательной
+  (шаг Dash + Gap) — классический пунктир;
+* Горизонт — NSS_ConstLines: точечные икосферы (шаг Gap).
+
+Каждая
+группа строится отдельным экземпляром (независимые
+Dash/Gap/Radius/Material
 в панели модификатора).
 
 Шаг сэмплирования 2° даёт хордовую погрешность ~1.5 см на сфере 100 м —
@@ -19,6 +24,7 @@ import bpy
 from ..astro.layers import sample_ecliptic, sample_horizon
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 from ..nodes.nss_constlines import build_constline_node_group
+from ..nodes.nss_dashline import build_dashline_node_group
 from . import GENERATED_TAG
 
 STEP_DEG = 2.0
@@ -32,8 +38,10 @@ def _make_loop_object(
     name: str,
     points: list[tuple[float, float, float]],
     settings,
+    node_group: bpy.types.NodeTree,
+    modifier_name: str = "NSS_Dots",
 ) -> bpy.types.Object:
-    """Замкнутая полилиния из точек → объект с GN-точками."""
+    """Замкнутая полилиния из точек → объект с GN-модификатором."""
     n = len(points)
     edges = [(i, (i + 1) % n) for i in range(n)]
 
@@ -45,8 +53,8 @@ def _make_loop_object(
     obj[GENERATED_TAG] = True
     context.collection.objects.link(obj)
 
-    modifier = obj.modifiers.new(name="NSS_Dots", type='NODES')
-    modifier.node_group = build_constline_node_group(settings.sphere_radius)
+    modifier = obj.modifiers.new(name=modifier_name, type='NODES')
+    modifier.node_group = node_group
     return obj
 
 
@@ -56,10 +64,14 @@ def build_ecliptic(context, settings) -> bpy.types.Object:
     lst = lst_degrees(julian_date(dt), settings.longitude)
     points = sample_ecliptic(lst, settings.latitude,
                              settings.sphere_radius, STEP_DEG)
-    return _make_loop_object(context, ECLIPTIC_NAME, points, settings)
+    group = build_dashline_node_group(settings.sphere_radius)
+    return _make_loop_object(context, ECLIPTIC_NAME, points, settings,
+                             group, "NSS_EclipticDash")
 
 
 def build_horizon(context, settings) -> bpy.types.Object:
     """Построить линию горизонта (alt = 0) и вернуть объект."""
     points = sample_horizon(settings.sphere_radius, STEP_DEG)
-    return _make_loop_object(context, HORIZON_NAME, points, settings)
+    group = build_constline_node_group(settings.sphere_radius)
+    return _make_loop_object(context, HORIZON_NAME, points, settings,
+                             group)
