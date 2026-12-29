@@ -134,7 +134,8 @@ class TestLines(unittest.TestCase):
     def test_count_and_keys(self):
         constellations = _LINES["constellations"]
         self.assertEqual(len(constellations), _LINES["count"])
-        self.assertEqual(len(constellations), 86)
+        # 86 из исходного CC0-набора + Men/Sex, добавленные проектом
+        self.assertEqual(len(constellations), 88)
         labels = {s[3] for s in _BOUNDARIES["segments"]} if _BOUNDARIES else set()
         if labels:
             self.assertTrue(set(constellations) <= labels,
@@ -159,6 +160,24 @@ class TestLines(unittest.TestCase):
         # HR 681 (Мира) — переменная звезда, добавленная в исходные данные
         # вручную; может не пройти фильтр Vmag <= 6.5 каталога BSC.
         self.assertTrue(missing <= {681}, f"нет в каталоге: {sorted(missing)}")
+
+
+    @unittest.skipIf(_CATALOG is None, "каталог звёзд не сгенерирован")
+    def test_project_figures_are_in_their_constellations(self):
+        # Men и Sex добавлены проектом (EXTRA_FIGURES в tools/fetch_constellations.py):
+        # проверяем, что цепочки сидят внутри границ соответствующего
+        # созвездия — защита от опечатки в номере HR.
+        catalog = {s["hr"]: s for s in _CATALOG["stars"]}
+        for abbrev in ("Men", "Sex"):
+            chains = _LINES["constellations"].get(abbrev)
+            self.assertIsNotNone(chains, f"{abbrev} отсутствует в lines.json")
+            for chain in chains:
+                for hr in chain:
+                    star = catalog.get(hr)
+                    self.assertIsNotNone(star, f"HR {hr} ({abbrev}) нет в каталоге")
+                    self.assertEqual(
+                        constellation_of_j2000(star["ra_deg"], star["dec_deg"]),
+                        abbrev, f"HR {hr} не внутри {abbrev}")
 
 
 if __name__ == "__main__":

@@ -19,7 +19,9 @@
    (https://github.com/johanley/constellation-lines), файл
    output/constellation-lines-hr.utf8, лицензия CC0 1.0. Ключи звёзд —
    номера HR (Yale BSC), напрямую совместимы с data/stars/bsc.json.
-   86 созвездий; предел магнитуд используемых звёзд Vmag 5.42.
+   В исходном наборе 86 созвездий: для Mensa (Men) и Sextans (Sex)
+   общепринятой фигуры нет, поэтому они отсутствуют. Проект добавляет
+   их самостоятельно (см. EXTRA_FIGURES ниже) — итого 88, как и границы.
 
 Результат: data/constellations/boundaries.json и
 data/constellations/lines.json (коммитятся в репозиторий).
@@ -57,6 +59,16 @@ LINES_URL = (
     "https://raw.githubusercontent.com/johanley/constellation-lines/"
     "master/output/constellation-lines-hr.utf8"
 )
+
+# Фигуры, добавленные проектом: в исходном CC0-наборе их нет (у Mensa
+# и Sextans нет общепринятой stick-figure), но это полноценные созвездия
+# IAU и астеризмы имеют другой стиль отображения. Решение grant, 2026-12-29:
+#   Men: α Men — β Men
+#   Sex: δ Sex — β Sex — α Sex — γ Sex
+EXTRA_FIGURES = {
+    "Men": [[2261, 1677]],
+    "Sex": [[4116, 4119, 3981, 3909]],
+}
 
 _LINE_RE = re.compile(r"^([A-Za-z]{3})\s*=\s*(.+)$")
 
@@ -169,10 +181,12 @@ def parse_lines(text: str) -> dict[str, list[list[int]]]:
 
 
 def validate_lines(lines: dict[str, list[list[int]]], boundary_labels: set[str]) -> None:
-    if not 80 <= len(lines) <= 88:
-        raise SystemExit(f"подозрительное число созвездий с линиями: {len(lines)}")
-    if len(lines) != 86:
-        print(f"предупреждение: ожидалось 86 созвездий, получено {len(lines)}")
+    # 86 из источника + Men/Sex от проекта = 88 созвездий IAU
+    if len(lines) != 88:
+        raise SystemExit(
+            f"ожидалось 88 созвездий (86 источника + Men/Sex проекта), "
+            f"получено {len(lines)}"
+        )
     unknown = set(lines) - boundary_labels
     if unknown:
         raise SystemExit(f"ключи вне набора IAU-88: {sorted(unknown)}")
@@ -208,6 +222,11 @@ def main() -> None:
 
     lines_text = fetch_lines()
     lines = parse_lines(lines_text)
+    for abbrev, chains in EXTRA_FIGURES.items():
+        if abbrev in lines:
+            print(f"предупреждение: {abbrev} уже есть в исходных данных — пропускаю")
+            continue
+        lines[abbrev] = chains
     validate_lines(lines, {s[3] for s in segments})
     OUT_LINES.write_text(
         json.dumps(
@@ -219,6 +238,7 @@ def main() -> None:
                 "license": "CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
                 "identifier": "HR (Yale Bright Star Catalogue)",
                 "count": len(lines),
+                "added_by_project": sorted(EXTRA_FIGURES),
                 "constellations": lines,
             },
             ensure_ascii=False,
