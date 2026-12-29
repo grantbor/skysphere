@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Линии созвездий (этап 3c): edges mesh + GN-группа NSS_ConstLines.
 
-Данные: data/constellations/lines.json (стик-фигуры всех 88 созвездий,
-HR-номера, CC0-1.0). Вершины — те же горизонтальные координаты, что и у
+Данные: data/constellations/lines.json (стик-фигуры всех 88 созвездий
+stellarium modern_iau / IAU, ключи HR; вершины без HR — в extra_stars).
+Вершины — те же горизонтальные координаты, что и у
 звёздного поля (astro.layout.celestial_to_position), поэтому линии
 совпадают с дисками звёзд при любой дате/времени и широте.
 
@@ -16,7 +17,11 @@ from __future__ import annotations
 
 import bpy
 
-from ..astro.constellations import build_edge_mesh_data, load_lines
+from ..astro.constellations import (
+    build_edge_mesh_data,
+    load_extra_stars,
+    load_lines,
+)
 from ..astro.layout import celestial_to_position
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 from ..nodes.nss_constlines import build_constline_node_group
@@ -40,6 +45,16 @@ def build(context, settings) -> bpy.types.Object:
         )
         for star in stars
     }
+
+    # вершины фигур без HR (синтетические номера 9111+): координаты
+    # лежат прямо в lines.json (extra_stars), каталог BSC их не содержит
+    hr_to_position.update({
+        int(hr_key): celestial_to_position(
+            extra["ra_deg"], extra["dec_deg"], lst, settings.latitude,
+            settings.sphere_radius,
+        )
+        for hr_key, extra in load_extra_stars().items()
+    })
 
     polylines = [
         poly

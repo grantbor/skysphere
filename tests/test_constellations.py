@@ -134,7 +134,7 @@ class TestLines(unittest.TestCase):
     def test_count_and_keys(self):
         constellations = _LINES["constellations"]
         self.assertEqual(len(constellations), _LINES["count"])
-        # 86 из исходного CC0-набора + Men/Sex, добавленные проектом
+        # все 88 из stellarium modern_iau (Men/Sex — нативно)
         self.assertEqual(len(constellations), 88)
         labels = {s[3] for s in _BOUNDARIES["segments"]} if _BOUNDARIES else set()
         if labels:
@@ -142,31 +142,38 @@ class TestLines(unittest.TestCase):
                             f"ключи вне IAU-88: {sorted(set(constellations) - labels)}")
 
     def test_chains(self):
+        extra_ids = {int(k) for k in (_LINES.get("extra_stars") or {})}
         for abbrev, chains in _LINES["constellations"].items():
             self.assertGreater(len(chains), 0, abbrev)
             for chain in chains:
                 self.assertGreaterEqual(len(chain), 2, f"{abbrev}: {chain}")
                 for hr in chain:
                     self.assertGreaterEqual(hr, 1)
-                    self.assertLessEqual(hr, 9110)
+                    # реальные HR 1..9110 либо проектные синтетические
+                    # номера из extra_stars (звёзды фигур без HR)
+                    self.assertTrue(hr <= 9110 or hr in extra_ids,
+                                    f"{abbrev}: подозрительный номер {hr}")
 
     @unittest.skipIf(_CATALOG is None, "каталог звёзд не сгенерирован")
     def test_hr_numbers_exist_in_catalog(self):
+        # данные stellarium modern_iau полностью покрыты bsc.json
+        # (исключение — extra_stars: вершины без HR, координаты в lines.json)
         catalog_hrs = {s["hr"] for s in _CATALOG["stars"]}
+        extra_ids = {int(k) for k in (_LINES.get("extra_stars") or {})}
         missing = set()
         for chains in _LINES["constellations"].values():
             for chain in chains:
-                missing.update(hr for hr in chain if hr not in catalog_hrs)
-        # HR 681 (Мира) — переменная звезда, добавленная в исходные данные
-        # вручную; может не пройти фильтр Vmag <= 6.5 каталога BSC.
-        self.assertTrue(missing <= {681}, f"нет в каталоге: {sorted(missing)}")
+                missing.update(hr for hr in chain
+                               if hr not in catalog_hrs and hr not in extra_ids)
+        self.assertEqual(missing, set(), f"нет в каталоге: {sorted(missing)}")
 
 
     @unittest.skipIf(_CATALOG is None, "каталог звёзд не сгенерирован")
     def test_project_figures_are_in_their_constellations(self):
-        # Men и Sex добавлены проектом (EXTRA_FIGURES в tools/fetch_constellations.py):
-        # проверяем, что цепочки сидят внутри границ соответствующего
-        # созвездия — защита от опечатки в номере HR.
+        # Men и Sex сейчас приходят нативно из stellarium modern_iau
+        # (ранее добавлялись проектом); проверка сохранена как защита
+        # от опечаток в HR: цепочки должны сидеть внутри границ своих
+        # созвездий.
         catalog = {s["hr"]: s for s in _CATALOG["stars"]}
         for abbrev in ("Men", "Sex"):
             chains = _LINES["constellations"].get(abbrev)

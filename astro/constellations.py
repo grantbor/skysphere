@@ -32,20 +32,33 @@ _LINES_PATH = os.path.join(
 )
 
 _segments: list[tuple[float, float, float, str]] | None = None
-_lines_cache: dict[str, list[list[int]]] | None = None
+_lines_doc_cache: dict | None = None
+
+
+def _load_lines_doc() -> dict:
+    global _lines_doc_cache
+    if _lines_doc_cache is None:
+        with open(_LINES_PATH, encoding="utf-8") as fh:
+            _lines_doc_cache = json.load(fh)
+    return _lines_doc_cache
 
 
 def load_lines() -> dict[str, list[list[int]]]:
     """Стик-фигуры: аббревиатура → список полилиний из HR-номеров.
 
-    Данные: data/constellations/lines.json (johanley/constellation-lines,
-    CC0-1.0). Кэш в памяти процесса.
+    Данные: data/constellations/lines.json (figury stellarium
+    modern_iau / IAU, ключи HR). Кэш в памяти процесса.
     """
-    global _lines_cache
-    if _lines_cache is None:
-        with open(_LINES_PATH, encoding="utf-8") as fh:
-            _lines_cache = json.load(fh)["constellations"]
-    return _lines_cache
+    return _load_lines_doc()["constellations"]
+
+
+def load_extra_stars() -> dict[str, dict]:
+    """Звёзды фигур без HR (синтетические номера 9111+).
+
+    Ключи — строковые номера; значения: hip, ra_deg, dec_deg, vmag.
+    Пустой словарь, если в данных таких звёзд нет.
+    """
+    return _load_lines_doc().get("extra_stars", {})
 
 
 def build_edge_mesh_data(
