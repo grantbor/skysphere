@@ -6,9 +6,12 @@
 (astro.layout.celestial_to_position).
 
 На вершинах mesh:
-    vmag        — FLOAT-атрибут, магнитуда (для режима MAGNITUDE);
-    vertex group 'weight' — все нули, заполняется weight paint
-                           (для режима UNIFORM_PLUS).
+    vmag        — FLOAT-атрибут, магнитуда (для режима Magnitude);
+    vertex group 'Main' — 1.0 для звёзд, входящих в соединения
+                          созвездий (фильтр «Main Only» в GN);
+    vertex group 'Size' — 0.5 для Main, 0.1 для остальных (вес в
+                          режиме Uniform; пользователь может править
+                          веса выборочно средствами Blender).
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import os
 
 import bpy
 
+from ..astro.constellations import load_lines
 from ..astro.layout import celestial_to_position
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 from ..nodes.nss_stars import build_star_node_group
@@ -27,6 +31,10 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _BSC_PATH = os.path.join(_REPO_ROOT, "data", "stars", "bsc.json")
 
 OBJECT_NAME = "NightSkyStars"
+
+#: вес 'Size' для звёзд созвездий и фоновых звёзд (см. докстринг)
+SIZE_WEIGHT_MAIN = 0.5
+SIZE_WEIGHT_BG = 0.1
 
 
 def _load_stars() -> list[dict]:
@@ -59,10 +67,27 @@ def build(context, settings) -> bpy.types.Object:
 
     obj = bpy.data.objects.new(OBJECT_NAME, mesh)
     obj[GENERATED_TAG] = True
-    obj.vertex_groups.new(name="weight")  # заполняется weight paint
     context.collection.objects.link(obj)
 
-    tree = build_star_node_group(settings.star_size_mode)
+    # vertex groups: 'Main' (соединения созвездий) и 'Size' (вес в Uniform)
+    main_hrs = {
+        hr
+        for group in load_lines().values()
+        for poly in group
+        for hr in poly
+    }
+    vg_main = obj.vertex_groups.new(name="Main")
+    vg_size = obj.vertex_groups.new(name="Size")
+    main_ids = []
+    for i, star in enumerate(stars):
+        if star["hr"] in main_hrs:
+            main_ids.append(i)
+            vg_size.add([i], SIZE_WEIGHT_MAIN, 'REPLACE')
+        else:
+            vg_size.add([i], SIZE_WEIGHT_BG, 'REPLACE')
+    if main_ids:
+        vg_main.add(main_ids, 1.0, 'REPLACE')
+
     modifier = obj.modifiers.new(name="NSS_Stars", type='NODES')
-    modifier.node_group = tree
+    modifier.node_group = build_star_node_group()
     return obj

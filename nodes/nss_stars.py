@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """GN-группа NSS_Stars — звёздное поле (этап 3b, генерируется кодом).
 
-Дерево: вершины mesh (позиции звёзд) → Instance on Points (иккосфера
-радиуса 1) → Scale = радиус диска звезды в зависимости от режима:
+Дерево: вершины mesh (позиции звёзд) → Delete Geometry (фильтр «Main
+Only») → Instance on Points (иккосфера радиуса 1) → Scale:
 
-    MAGNITUDE    — Map Range по атрибуту вершины 'vmag'
+    Magnitude    — Map Range по атрибуту вершины 'vmag'
                    (M Faint → R Min, M Bright → R Max, clamp);
-    UNIFORM      — константа 'R Uniform';
-    UNIFORM_PLUS — 'R Uniform' + weight · 'Boost', где weight — vertex
-                   group 'weight' (стандартный weight paint; группа
-                   создаётся генератором со всеми нулями).
+    Uniform      — R Base · вес vertex group 'Size';
 
-Режим выбирается при построении дерева (Python перестраивает группу при
-смене режима в настройках); все числовые параметры вынесены в выходы
-Group Input и редактируются в панели модификатора.
+какой режим активен — switch 'Uniform Size' в интерфейсе группы
+(rebuild не нужен; оба режима живут в одном дереве).
+
+Второй switch — 'Main Only': удаляет точки вне vertex group 'Main'
+(звёзды, входящие в соединения созвездий).
+
+Vertex groups создаёт генератор (gen/starfield):
+    'Main' — 1.0 для звёзд созвездий, иначе 0;
+    'Size' — 0.5 для Main, 0.1 для остальных; пользователь может
+             править веса выборочно (weight paint / N-panel).
 """
 
 from __future__ import annotations
@@ -21,10 +25,6 @@ from __future__ import annotations
 import bpy
 
 GROUP_NAME = "NSS_Stars"
-
-MODE_MAGNITUDE = "MAGNITUDE"
-MODE_UNIFORM = "UNIFORM"
-MODE_UNIFORM_PLUS = "UNIFORM_PLUS"
 
 
 def _float_input(tree, name: str, default: float, minimum: float | None = None):
@@ -37,8 +37,16 @@ def _float_input(tree, name: str, default: float, minimum: float | None = None):
     return socket
 
 
-def build_star_node_group(mode: str) -> bpy.types.NodeTree:
-    """Построить GN-группу NSS_Stars для заданного режима размера."""
+def _bool_input(tree, name: str, default: bool = False):
+    socket = tree.interface.new_socket(
+        name=name, in_out='INPUT', socket_type='NodeSocketBool'
+    )
+    socket.default_value = default
+    return socket
+
+
+def build_star_node_group() -> bpy.types.NodeTree:
+    """Построить GN-группу NSS_Stars (оба режима — внутри дерева)."""
     tree = bpy.data.node_groups.new(GROUP_NAME, 'GeometryNodeTree')
     tree.interface.new_socket(
         name="Geometry", in_out='INPUT', socket_type='NodeSocketGeometry'
@@ -47,62 +55,96 @@ def build_star_node_group(mode: str) -> bpy.types.NodeTree:
         name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry'
     )
 
+    _bool_input(tree, "Main Only")
+    _bool_input(tree, "Uniform Size")
     _float_input(tree, "R Min", 0.03, 0.0)
     _float_input(tree, "R Max", 0.15, 0.0)
-    _float_input(tree, "R Uniform", 0.06, 0.0)
-    _float_input(tree, "Boost", 0.24, 0.0)
+    _float_input(tree, "R Base", 0.20, 0.0)
     _float_input(tree, "M Bright", -1.5)
     _float_input(tree, "M Faint", 6.5)
 
     nodes, links = tree.nodes, tree.links
     group_in = nodes.new('NodeGroupInput')
-    group_in.location = (-900, 0)
+    group_in.location = (-1100, 0)
     group_out = nodes.new('NodeGroupOutput')
-    group_out.location = (500, 0)
+    group_out.location = (600, 0)
 
+    # --- фильтр «Main Only»: удалить точки вне vertex group 'Main' ---
+    attr_main = nodes.new('GeometryNodeInputNamedAttribute')
+    attr_main.location = (-900, 350)
+    attr_main.data_type = 'FLOAT'
+    attr_main.inputs['Name'].default_value = "Main"
+
+    compare = nodes.new('FunctionNodeCompare')
+    compare.location = (-700, 350)
+    compare.data_type = 'FLOAT'
+    compare.operation = 'GREATER_THAN'
+    links.new(attr_main.outputs['Attribute'], compare.inputs[0])
+    compare.inputs[1].default_value = 0.0
+
+    not_main = nodes.new('FunctionNodeBooleanMath')
+    not_main.location = (-550, 350)
+    not_main.operation = 'NOT'
+    links.new(compare.outputs['Result'], not_main.inputs[0])
+
+    del_sel = nodes.new('FunctionNodeBooleanMath')
+    del_sel.location = (-400, 350)
+    del_sel.operation = 'AND'
+    links.new(group_in.outputs['Main Only'], del_sel.inputs[0])
+    links.new(not_main.outputs['Value'], del_sel.inputs[1])
+
+    dele = nodes.new('GeometryNodeDeleteGeometry')
+    dele.location = (-250, 200)
+    dele.domain = 'POINT'
+    links.new(group_in.outputs['Geometry'], dele.inputs['Geometry'])
+    links.new(del_sel.outputs['Value'], dele.inputs['Selection'])
+
+    # --- инстансинг ---
     ico = nodes.new('GeometryNodeMeshIcoSphere')
-    ico.location = (-300, -300)
+    ico.location = (-250, -300)
     ico.inputs['Subdivisions'].default_value = 1
     ico.inputs['Radius'].default_value = 1.0
 
     inst = nodes.new('GeometryNodeInstanceOnPoints')
-    inst.location = (100, 0)
-    links.new(group_in.outputs['Geometry'], inst.inputs['Points'])
+    inst.location = (300, 0)
+    links.new(dele.outputs['Geometry'], inst.inputs['Points'])
     links.new(ico.outputs['Mesh'], inst.inputs['Instance'])
+
+    # --- режим Magnitude: Map Range по vmag ---
+    attr_vmag = nodes.new('GeometryNodeInputNamedAttribute')
+    attr_vmag.location = (-900, -100)
+    attr_vmag.data_type = 'FLOAT'
+    attr_vmag.inputs['Name'].default_value = "vmag"
+    map_range = nodes.new('ShaderNodeMapRange')
+    map_range.location = (-700, -100)
+    map_range.clamp = True
+    links.new(attr_vmag.outputs['Attribute'], map_range.inputs['Value'])
+    links.new(group_in.outputs['M Faint'], map_range.inputs['From Min'])
+    links.new(group_in.outputs['M Bright'], map_range.inputs['From Max'])
+    links.new(group_in.outputs['R Min'], map_range.inputs['To Min'])
+    links.new(group_in.outputs['R Max'], map_range.inputs['To Max'])
+
+    # --- режим Uniform: R Base · вес vertex group 'Size' ---
+    attr_size = nodes.new('GeometryNodeInputNamedAttribute')
+    attr_size.location = (-900, -400)
+    attr_size.data_type = 'FLOAT'
+    attr_size.inputs['Name'].default_value = "Size"
+    mul = nodes.new('ShaderNodeMath')
+    mul.location = (-700, -400)
+    mul.operation = 'MULTIPLY'
+    links.new(attr_size.outputs['Attribute'], mul.inputs[0])
+    links.new(group_in.outputs['R Base'], mul.inputs[1])
+
+    # switch: False → Magnitude, True → Uniform.
+    # Сокеты берём по индексам (имена у GeometryNodeSwitch зависят от
+    # input_type; порядок фиксирован: Switch, False, True).
+    sw = nodes.new('GeometryNodeSwitch')
+    sw.location = (-450, -150)
+    sw.input_type = 'FLOAT'
+    links.new(group_in.outputs['Uniform Size'], sw.inputs[0])
+    links.new(map_range.outputs['Result'], sw.inputs[1])
+    links.new(mul.outputs['Value'], sw.inputs[2])
+
+    links.new(sw.outputs[0], inst.inputs['Scale'])
     links.new(inst.outputs['Instances'], group_out.inputs['Geometry'])
-
-    # --- поле радиуса диска ---
-    if mode == MODE_MAGNITUDE:
-        attr = nodes.new('GeometryNodeInputNamedAttribute')
-        attr.location = (-700, 250)
-        attr.data_type = 'FLOAT'
-        attr.inputs['Name'].default_value = "vmag"
-        map_range = nodes.new('ShaderNodeMapRange')
-        map_range.location = (-500, 250)
-        map_range.clamp = True
-        links.new(attr.outputs['Attribute'], map_range.inputs['Value'])
-        links.new(group_in.outputs['M Faint'], map_range.inputs['From Min'])
-        links.new(group_in.outputs['M Bright'], map_range.inputs['From Max'])
-        links.new(group_in.outputs['R Min'], map_range.inputs['To Min'])
-        links.new(group_in.outputs['R Max'], map_range.inputs['To Max'])
-        radius = map_range.outputs['Result']
-    elif mode == MODE_UNIFORM:
-        radius = group_in.outputs['R Uniform']
-    elif mode == MODE_UNIFORM_PLUS:
-        attr = nodes.new('GeometryNodeInputNamedAttribute')
-        attr.location = (-700, 250)
-        attr.data_type = 'FLOAT'
-        attr.inputs['Name'].default_value = "weight"
-        math_node = nodes.new('ShaderNodeMath')
-        math_node.location = (-500, 250)
-        math_node.operation = 'MULTIPLY_ADD'
-        # weight · Boost + R Uniform
-        links.new(attr.outputs['Attribute'], math_node.inputs[0])
-        links.new(group_in.outputs['Boost'], math_node.inputs[1])
-        links.new(group_in.outputs['R Uniform'], math_node.inputs[2])
-        radius = math_node.outputs['Value']
-    else:
-        raise ValueError(f"неизвестный режим размера звёзд: {mode!r}")
-
-    links.new(radius, inst.inputs['Scale'])
     return tree

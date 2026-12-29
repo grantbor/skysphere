@@ -46,15 +46,6 @@ class NightSkySettings(PropertyGroup):
             "в Blender 5.3 — используем ISO-строку."
         ),
     )
-    star_size_mode: EnumProperty(
-        name="Размер звёзд",
-        items=(
-            ("MAGNITUDE", "Реальная магнитуда", "Радиус диска пропорционален яркости"),
-            ("UNIFORM", "Единый размер", "Один размер для всех звёзд"),
-            ("UNIFORM_PLUS", "Единый + выбранные", "Увеличенные звёзды помечаются весами вершин"),
-        ),
-        default="MAGNITUDE",
-    )
     show_constellations: BoolProperty(name="Созвездия", default=True)
     show_asterisms: BoolProperty(name="Астеризмы", default=False)
     show_planets: BoolProperty(name="Планеты", default=True)
@@ -124,7 +115,6 @@ class NIGHTSKY_PT_main(Panel):
 
         box = layout.box()
         box.label(text="Небо", icon='MAT_SPHERE_SKY')
-        box.prop(settings, "star_size_mode")
         box.prop(settings, "show_constellations")
         box.prop(settings, "show_asterisms")
         box.prop(settings, "show_planets")
