@@ -60,7 +60,8 @@ def build_constline_node_group(sphere_radius: float) -> bpy.types.NodeTree:
     group_out = nodes.new('NodeGroupOutput')
     group_out.location = (700, 0)
 
-    # edges → кривые
+    # edges → кривые. Выходной сокет у Mesh to Curve единственный —
+    # берём по индексу: его имя ('Curves'/'Curve') менялось между версиями
     m2c = nodes.new('GeometryNodeMeshToCurve')
     m2c.location = (-1000, 0)
     links.new(group_in.outputs['Geometry'], m2c.inputs['Mesh'])
@@ -75,7 +76,7 @@ def build_constline_node_group(sphere_radius: float) -> bpy.types.NodeTree:
     c2p = nodes.new('GeometryNodeCurveToPoints')
     c2p.location = (-800, 0)
     c2p.mode = 'LENGTH'
-    links.new(m2c.outputs['Curves'], c2p.inputs['Curve'])
+    links.new(m2c.outputs[0], c2p.inputs['Curve'])
     links.new(step.outputs['Value'], c2p.inputs['Length'])
 
     # штрих: отрезок вдоль +Z длиной Dash Length
