@@ -3,7 +3,7 @@
 
 nss_stars — NSS_Stars: инстансинг звёздного поля с тремя режимами
 размера (MAGNITUDE / UNIFORM / UNIFORM_PLUS).
-nss_constlines — NSS_ConstLines: пунктир созвездий (инстансы штрихов
-вдоль касательных полилиний).
+nss_constlines — NSS_ConstLines: точечные линии созвездий (инстансы
+иккосфер вдоль полилиний; пунктир отложен до эклиптики).
 Дальше: billboard Луны.
 """
