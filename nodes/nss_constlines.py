@@ -52,6 +52,12 @@ def build_constline_node_group(sphere_radius: float) -> bpy.types.NodeTree:
     tree.interface.new_socket(
         name="Material", in_out='INPUT', socket_type='NodeSocketMaterial'
     )
+    subd = tree.interface.new_socket(
+        name="Ico Subdivisions", in_out='INPUT', socket_type='NodeSocketInt'
+    )
+    subd.default_value = 1
+    subd.min_value = 0
+    subd.max_value = 6
 
     nodes, links = tree.nodes, tree.links
     group_in = nodes.new('NodeGroupInput')
@@ -73,8 +79,8 @@ def build_constline_node_group(sphere_radius: float) -> bpy.types.NodeTree:
 
     ico = nodes.new('GeometryNodeMeshIcoSphere')
     ico.location = (-500, -300)
-    ico.inputs['Subdivisions'].default_value = 1
     ico.inputs['Radius'].default_value = 1.0
+    links.new(group_in.outputs['Ico Subdivisions'], ico.inputs['Subdivisions'])
 
     inst = nodes.new('GeometryNodeInstanceOnPoints')
     inst.location = (-100, 0)

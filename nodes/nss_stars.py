@@ -62,6 +62,12 @@ def build_star_node_group() -> bpy.types.NodeTree:
     _float_input(tree, "R Base", 0.20, 0.0)
     _float_input(tree, "M Bright", -1.5)
     _float_input(tree, "M Faint", 6.5)
+    subd = tree.interface.new_socket(
+        name="Ico Subdivisions", in_out='INPUT', socket_type='NodeSocketInt'
+    )
+    subd.default_value = 1
+    subd.min_value = 0
+    subd.max_value = 6
 
     nodes, links = tree.nodes, tree.links
     group_in = nodes.new('NodeGroupInput')
@@ -103,8 +109,8 @@ def build_star_node_group() -> bpy.types.NodeTree:
     # --- инстансинг ---
     ico = nodes.new('GeometryNodeMeshIcoSphere')
     ico.location = (-250, -300)
-    ico.inputs['Subdivisions'].default_value = 1
     ico.inputs['Radius'].default_value = 1.0
+    links.new(group_in.outputs['Ico Subdivisions'], ico.inputs['Subdivisions'])
 
     inst = nodes.new('GeometryNodeInstanceOnPoints')
     inst.location = (300, 0)
