@@ -37,3 +37,9 @@ def generate(context) -> None:
     if settings.show_constellations:
         from . import constellations
         constellations.build(context, settings)
+    if settings.show_ecliptic:
+        from . import sky_layers
+        sky_layers.build_ecliptic(context, settings)
+    if settings.horizon_mode == "LINE":
+        from . import sky_layers
+        sky_layers.build_horizon(context, settings)
