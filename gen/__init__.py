@@ -34,3 +34,6 @@ def generate(context) -> None:
     cleanup_generated()
     settings = context.scene.night_sky
     starfield.build(context, settings)
+    if settings.show_constellations:
+        from . import constellations
+        constellations.build(context, settings)

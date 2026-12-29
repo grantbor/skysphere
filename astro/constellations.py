@@ -26,8 +26,69 @@ _DATA_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "data", "constellations", "boundaries.json",
 )
+_LINES_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data", "constellations", "lines.json",
+)
 
 _segments: list[tuple[float, float, float, str]] | None = None
+_lines_cache: dict[str, list[list[int]]] | None = None
+
+
+def load_lines() -> dict[str, list[list[int]]]:
+    """Стик-фигуры: аббревиатура → список полилиний из HR-номеров.
+
+    Данные: data/constellations/lines.json (johanley/constellation-lines,
+    CC0-1.0). Кэш в памяти процесса.
+    """
+    global _lines_cache
+    if _lines_cache is None:
+        with open(_LINES_PATH, encoding="utf-8") as fh:
+            _lines_cache = json.load(fh)["constellations"]
+    return _lines_cache
+
+
+def build_edge_mesh_data(
+    polylines: list[list[int]],
+    hr_to_position: dict[int, tuple[float, float, float]],
+) -> tuple[list[tuple[float, float, float]], list[tuple[int, int]]]:
+    """Полилинии (HR-номера) → вершины и рёбра mesh.
+
+    :param polylines: список полилиний из HR-номеров (последовательные
+        вершины ломаной).
+    :param hr_to_position: HR-номер → позиция (x, y, z).
+    :returns: (verts, edges) — уникальные вершины (порядок детерминирован)
+        и пары индексов рёбер.
+
+    Вершины дедуплицируются по HR-номеру (звезда может входить в несколько
+    фигур). Сегменты с отсутствующей звездой пропускаются и разрывают
+    полилинию; одноэлементные полилинии игнорируются.
+
+    Чистая функция — тестируется без bpy.
+    """
+    verts: list[tuple[float, float, float]] = []
+    hr_index: dict[int, int] = {}
+    edges: list[tuple[int, int]] = []
+
+    def index_of(hr: int) -> int | None:
+        if hr not in hr_to_position:
+            return None
+        if hr not in hr_index:
+            hr_index[hr] = len(verts)
+            verts.append(hr_to_position[hr])
+        return hr_index[hr]
+
+    for poly in polylines:
+        prev: int | None = None
+        for hr in poly:
+            cur = index_of(hr)
+            if cur is None:
+                prev = None  # разрыв: пропущенная звезда
+                continue
+            if prev is not None:
+                edges.append((prev, cur))
+            prev = cur
+    return verts, edges
 
 
 def _load() -> list[tuple[float, float, float, str]]:
