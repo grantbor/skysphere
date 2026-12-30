@@ -26,6 +26,12 @@ def cleanup_generated() -> None:
     for obj in list(bpy.data.objects):
         if obj.get(GENERATED_TAG):
             bpy.data.objects.remove(obj, do_unlink=True)
+    # дефолтные материалы аддона: по префиксу имени (Material в Blender
+    # 5.3 не поддерживает ID-проперти — тег поставить нельзя)
+    from .materials import MATERIAL_NAME_PREFIX
+    for mat in list(bpy.data.materials):
+        if mat.name.startswith(MATERIAL_NAME_PREFIX):
+            bpy.data.materials.remove(mat)
     # purge только локальных осиротевших блоков (mesh/material/node group);
     # linked-данные пользователя не трогаем
     bpy.data.orphans_purge(True, False, True)

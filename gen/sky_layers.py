@@ -27,6 +27,7 @@ from ..nodes.nss_constlines import build_constline_node_group
 from ..nodes.nss_dashline import build_dashline_node_group
 from ..nodes.nss_horizon import build_horizon_node_group
 from . import GENERATED_TAG
+from .materials import make_emission_material, set_group_material_default
 
 STEP_DEG = 2.0
 
@@ -41,6 +42,7 @@ def _make_loop_object(
     settings,
     node_group: bpy.types.NodeTree,
     modifier_name: str = "NSS_Dots",
+    material_key: str | None = None,
 ) -> bpy.types.Object:
     """Замкнутая полилиния из точек → объект с GN-модификатором."""
     n = len(points)
@@ -54,6 +56,10 @@ def _make_loop_object(
     obj[GENERATED_TAG] = True
     context.collection.objects.link(obj)
 
+    if material_key is not None:
+        set_group_material_default(
+            node_group, "Material", make_emission_material(material_key)
+        )
     modifier = obj.modifiers.new(name=modifier_name, type='NODES')
     modifier.node_group = node_group
     return obj
@@ -67,7 +73,7 @@ def build_ecliptic(context, settings) -> bpy.types.Object:
                              settings.sphere_radius, STEP_DEG)
     group = build_dashline_node_group(settings.sphere_radius)
     return _make_loop_object(context, ECLIPTIC_NAME, points, settings,
-                             group, "NSS_EclipticDash")
+                             group, "NSS_EclipticDash", "Ecliptic")
 
 
 def build_horizon(context, settings) -> bpy.types.Object:
@@ -80,4 +86,4 @@ def build_horizon(context, settings) -> bpy.types.Object:
     points = sample_horizon(settings.sphere_radius, STEP_DEG)
     group = build_horizon_node_group(settings.sphere_radius)
     return _make_loop_object(context, HORIZON_NAME, points, settings,
-                             group, "NSS_Horizon")
+                             group, "NSS_Horizon", "Horizon")

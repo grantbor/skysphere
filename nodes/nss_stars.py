@@ -68,6 +68,9 @@ def build_star_node_group() -> bpy.types.NodeTree:
     subd.default_value = 1
     subd.min_value = 0
     subd.max_value = 6
+    tree.interface.new_socket(
+        name="Material", in_out='INPUT', socket_type='NodeSocketMaterial'
+    )
 
     nodes, links = tree.nodes, tree.links
     group_in = nodes.new('NodeGroupInput')
@@ -153,5 +156,12 @@ def build_star_node_group() -> bpy.types.NodeTree:
     links.new(mul.outputs['Value'], sw.inputs[2])
 
     links.new(sw.outputs[0], inst.inputs['Scale'])
-    links.new(inst.outputs['Instances'], group_out.inputs['Geometry'])
+
+    # материал: Set Material перед выходом (вход добавлен для дефолтных
+    # материалов gen/materials.py)
+    set_mat = nodes.new('GeometryNodeSetMaterial')
+    set_mat.location = (450, 0)
+    links.new(inst.outputs['Instances'], set_mat.inputs['Geometry'])
+    links.new(group_in.outputs['Material'], set_mat.inputs['Material'])
+    links.new(set_mat.outputs['Geometry'], group_out.inputs['Geometry'])
     return tree

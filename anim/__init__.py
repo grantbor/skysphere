@@ -41,7 +41,7 @@ from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _MOON_DATA_DIR = os.path.join(_REPO_ROOT, "data", "moon")
 
-PLANETS_OBJECT_NAME = "NightSkyPlanets"
+PLANETS_OBJECT_PREFIX = "NightSkyPlanet_"
 MOON_OBJECT_NAME = "NightSkyMoon"
 MOON_MATERIAL_NAME = "NSS_Moon"
 
@@ -60,20 +60,20 @@ def _model_time_hours(scene, settings) -> float:
 
 
 def update_planets(settings, jd_anim: float) -> None:
-    """Пересчитать вершины NightSkyPlanets на момент jd_anim."""
-    obj = bpy.data.objects.get(PLANETS_OBJECT_NAME)
-    if obj is None or len(obj.data.vertices) != len(PLANETS):
-        return
+    """Переместить объекты планет (NightSkyPlanet_<name>) на момент jd_anim.
+
+    Каждая планета — отдельный объект с одновершинным mesh в локальном
+    начале координат: позиция задаётся location объекта, mesh не меняется.
+    """
     lst = lst_degrees(jd_anim, settings.longitude)
-    co_flat: list[float] = []
     for name in PLANETS:
+        obj = bpy.data.objects.get(f"{PLANET_OBJECT_PREFIX}{name}")
+        if obj is None:
+            continue
         ra, dec = planet_geocentric_radec_deg(jd_anim, name)
-        x, y, z = celestial_to_position(
+        obj.location = celestial_to_position(
             ra, dec, lst, settings.latitude, settings.sphere_radius
         )
-        co_flat.extend((x, y, z))
-    obj.data.vertices.foreach_set("co", co_flat)
-    obj.data.update()
 
 
 def update_moon(settings, jd_anim: float) -> None:

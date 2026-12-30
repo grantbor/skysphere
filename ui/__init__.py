@@ -89,7 +89,22 @@ class NIGHTSKY_OT_generate(Operator):
         try:
             gen.generate(context)
         except Exception as exc:  # noqa: BLE001
-            self.report({"ERROR"}, f"Ошибка генерации: {exc}")
+            import traceback
+            tb_text = traceback.format_exc()
+            # полная трассировка — в консоль Blender (Window > Toggle
+            # System Console); в репорт — исключение и место в коде
+            print("[Night Sky] Ошибка генерации:\n" + tb_text)
+            file_lines = [
+                line.strip()
+                for line in tb_text.splitlines()
+                if line.strip().startswith('File "')
+            ]
+            where = file_lines[-1] if file_lines else ""
+            self.report(
+                {"ERROR"},
+                f"Ошибка генерации: {exc} | {where}"
+                if where else f"Ошибка генерации: {exc}",
+            )
             return {"CANCELLED"}
         self.report({"INFO"}, "Модель неба построена")
         return {"FINISHED"}

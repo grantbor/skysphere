@@ -52,7 +52,12 @@ MATERIAL_NAME = "NSS_Moon"
 
 
 def _build_material(image_path: str) -> bpy.types.Material:
-    """Материал спрайта: Emission + Transparent по alpha."""
+    """Материал спрайта: Emission + Transparent по alpha.
+
+    Имя начинается с MATERIAL_NAME_PREFIX (NSS_) — cleanup_generated
+    удаляет материал по префиксу (Material не поддерживает ID-проперти
+    в Blender 5.3).
+    """
     mat = bpy.data.materials.new(MATERIAL_NAME)
     mat.use_nodes = True
     nodes = mat.node_tree.nodes

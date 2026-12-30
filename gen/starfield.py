@@ -88,6 +88,11 @@ def build(context, settings) -> bpy.types.Object:
     if main_ids:
         vg_main.add(main_ids, 1.0, 'REPLACE')
 
+    group = build_star_node_group()
+    from .materials import make_emission_material, set_group_material_default
+    set_group_material_default(
+        group, "Material", make_emission_material("Stars")
+    )
     modifier = obj.modifiers.new(name="NSS_Stars", type='NODES')
-    modifier.node_group = build_star_node_group()
+    modifier.node_group = group
     return obj

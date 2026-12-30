@@ -25,9 +25,17 @@ GROUP_NAME = "NSS_Planets"
 PLANET_RADIUS_RATIO = 0.0012
 
 
-def build_planet_node_group(sphere_radius: float) -> bpy.types.NodeTree:
-    """Построить GN-группу NSS_Planets для заданного радиуса сферы."""
-    tree = bpy.data.node_groups.new(GROUP_NAME, 'GeometryNodeTree')
+def build_planet_node_group(
+    sphere_radius: float, name: str = GROUP_NAME
+) -> bpy.types.NodeTree:
+    """Построить GN-группу планет для заданного радиуса сферы.
+
+    :param name: имя группы (для планет строится отдельная группа на
+        каждую — у каждой свой материал-дефолт сокета интерфейса;
+        Blender 5.3: запись входа через modifier[identifier] не
+        поддерживается, см. gen/materials.py).
+    """
+    tree = bpy.data.node_groups.new(name, 'GeometryNodeTree')
     tree.interface.new_socket(
         name="Geometry", in_out='INPUT', socket_type='NodeSocketGeometry'
     )

@@ -58,6 +58,10 @@ def build(context, settings) -> list[bpy.types.Object]:
     }
 
     node_group = build_asterline_node_group(settings.sphere_radius)
+    from .materials import make_emission_material, set_group_material_default
+    set_group_material_default(
+        node_group, "Material", make_emission_material("AsterLines")
+    )
     collection = _get_asterisms_collection(context)
 
     objects: list[bpy.types.Object] = []

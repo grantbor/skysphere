@@ -125,6 +125,11 @@ def build(context, settings) -> bpy.types.Object:
     obj[GENERATED_TAG] = True
     context.collection.objects.link(obj)
 
+    group = build_constline_node_group(settings.sphere_radius)
+    from .materials import make_emission_material, set_group_material_default
+    set_group_material_default(
+        group, "Material", make_emission_material("ConstLines")
+    )
     modifier = obj.modifiers.new(name="NSS_ConstLines", type='NODES')
-    modifier.node_group = build_constline_node_group(settings.sphere_radius)
+    modifier.node_group = group
     return obj
