@@ -40,6 +40,9 @@ def generate(context) -> None:
     if settings.show_asterisms:
         from . import asterisms
         asterisms.build(context, settings)
+    if settings.show_planets:
+        from . import planets
+        planets.build(context, settings)
     if settings.show_ecliptic:
         from . import sky_layers
         sky_layers.build_ecliptic(context, settings)
