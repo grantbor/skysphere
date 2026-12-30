@@ -37,6 +37,9 @@ def generate(context) -> None:
     if settings.show_constellations:
         from . import constellations
         constellations.build(context, settings)
+    if settings.show_asterisms:
+        from . import asterisms
+        asterisms.build(context, settings)
     if settings.show_ecliptic:
         from . import sky_layers
         sky_layers.build_ecliptic(context, settings)
