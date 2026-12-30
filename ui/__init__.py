@@ -65,11 +65,16 @@ class NightSkySettings(PropertyGroup):
             "Ground в GN-модификаторе NSS_Horizon"
         ),
     )
-    sky_rotation_speed: FloatProperty(
-        name="Скорость вращения неба",
+    sky_rotation_period_s: FloatProperty(
+        name="Период вращения, с",
         default=0.0,
-        description="Множитель угловой скорости вращения небесной сферы "
-                    "(1.0 = звёздные сутки за 24 часа анимации)",
+        min=0.0,
+        soft_max=3600.0,
+        description=(
+            "Секунд на один полный оборот неба при текущем fps (управляется"
+            " таймлайном); 0 = без вращения. Планеты и Луна движутся по"
+            " собственным эфемеридам синхронно с этим временем."
+        ),
     )
 
 
@@ -127,7 +132,7 @@ class NIGHTSKY_PT_main(Panel):
 
         box = layout.box()
         box.label(text="Окружение", icon='WORLD')
-        box.prop(settings, "sky_rotation_speed")
+        box.prop(settings, "sky_rotation_period_s")
 
         layout.operator("nightsky.generate", icon='FILE_REFRESH')
 

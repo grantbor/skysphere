@@ -24,9 +24,13 @@ bl_info = {
 def register():
     from . import ui
     ui.register()
+    from . import anim
+    anim.register_handlers()
 
 
 def unregister():
+    from . import anim
+    anim.unregister_handlers()
     from . import ui
     ui.unregister()
 

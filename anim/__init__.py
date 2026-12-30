@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Анимация (этап 5, bpy-слой): хэндлер обновления планет и Луны.
+
+Жёсткое вращение неба (звёзды/созвездия/астеризмы/эклиптика) делает
+драйвер на empty NightSkyCelestial (см. gen/__init__) — это дёшево и
+надёжно на рендере (depsgraph). Этот хэндлер дополняет его только для
+телец с независимым движением: NightSkyPlanets (вершины mesh) и
+NightSkyMoon (позиция, ориентация лимба, спрайт фазы).
+
+Модельное время: t = base + (frame − base_frame) × hours_per_frame;
+base_frame хранится в кастомной проперти сцены "nightsky_base_frame"
+(выставляется при генерации). period_s = 0 → dt = 0 (статичное небо).
+
+Регистрация: register_handlers()/unregister_handlers() из register()/
+unregister() аддона; хэндлер идемпотентен и молчит при отсутствии
+объектов/пропертей (кадры без сгенерированной сцены не должны спамить).
+"""
+
+from __future__ import annotations
+
+import os
+
+import bpy
+from mathutils import Matrix
+
+from ..astro.anim import hours_per_frame
+from ..astro.layout import celestial_to_position
+from ..astro.layers import billboard_basis
+from ..astro.moon import (
+    moon_geocentric_state,
+    moon_phase_angle_deg,
+    phase_sprite_filename,
+)
+from ..astro.planets import (
+    PLANETS,
+    planet_geocentric_radec_deg,
+    sun_geocentric_radec_deg,
+)
+from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_MOON_DATA_DIR = os.path.join(_REPO_ROOT, "data", "moon")
+
+PLANETS_OBJECT_NAME = "NightSkyPlanets"
+MOON_OBJECT_NAME = "NightSkyMoon"
+MOON_MATERIAL_NAME = "NSS_Moon"
+
+_handlers_installed = False
+
+
+def _model_time_hours(scene, settings) -> float:
+    """Смещение модельного времени (часы) от момента генерации."""
+    period = getattr(settings, "sky_rotation_period_s", 0.0)
+    if not period or period <= 0.0:
+        return 0.0
+    base_frame = scene.get("nightsky_base_frame", scene.frame_start)
+    return (scene.frame_current - base_frame) * hours_per_frame(
+        period, scene.render.fps
+    )
+
+
+def update_planets(settings, jd_anim: float) -> None:
+    """Пересчитать вершины NightSkyPlanets на момент jd_anim."""
+    obj = bpy.data.objects.get(PLANETS_OBJECT_NAME)
+    if obj is None or len(obj.data.vertices) != len(PLANETS):
+        return
+    lst = lst_degrees(jd_anim, settings.longitude)
+    co_flat: list[float] = []
+    for name in PLANETS:
+        ra, dec = planet_geocentric_radec_deg(jd_anim, name)
+        x, y, z = celestial_to_position(
+            ra, dec, lst, settings.latitude, settings.sphere_radius
+        )
+        co_flat.extend((x, y, z))
+    obj.data.vertices.foreach_set("co", co_flat)
+    obj.data.update()
+
+
+def update_moon(settings, jd_anim: float) -> None:
+    """Обновить позицию/ориентацию/спрайт фазы NightSkyMoon."""
+    obj = bpy.data.objects.get(MOON_OBJECT_NAME)
+    if obj is None:
+        return
+    lst = lst_degrees(jd_anim, settings.longitude)
+
+    state = moon_geocentric_state(jd_anim)
+    phase = moon_phase_angle_deg(jd_anim)
+    position = celestial_to_position(
+        state["ra_deg"], state["dec_deg"], lst,
+        settings.latitude, settings.sphere_radius,
+    )
+    sun_ra, sun_dec = sun_geocentric_radec_deg(jd_anim)
+    sun_dir = celestial_to_position(
+        sun_ra, sun_dec, lst, settings.latitude, 1.0
+    )
+
+    obj.location = position
+    x_axis, y_axis, z_axis = billboard_basis(
+        position, sun_dir, waning=(phase > 180.0)
+    )
+    rot = Matrix((
+        (x_axis[0], y_axis[0], z_axis[0]),
+        (x_axis[1], y_axis[1], z_axis[1]),
+        (x_axis[2], y_axis[2], z_axis[2]),
+    ))
+    obj.rotation_euler = rot.to_euler()
+
+    # спрайт фазы: подменить картинку в материале (кешируется)
+    image_path = os.path.join(_MOON_DATA_DIR, phase_sprite_filename(phase))
+    mat = bpy.data.materials.get(MOON_MATERIAL_NAME)
+    if mat is not None and mat.use_nodes and os.path.exists(image_path):
+        image = bpy.data.images.load(image_path, check_existing=True)
+        for node in mat.node_tree.nodes:
+            if node.type == 'TEX_IMAGE':
+                node.image = image
+
+
+def _sync_driver_props(scene, settings) -> None:
+    """Синхронизировать кастомные проперти драйвера на NightSkyCelestial.
+
+    Драйвер-переменные в 5.3 читают только с Object, поэтому period/fps
+    лежат кастомными пропертями на empty. Хэндлер срабатывает после
+    оценки depsgraph — возможна задержка в один кадр после изменения
+    пропертей в панели (несущественно для анимации).
+    """
+    celestial = bpy.data.objects.get("NightSkyCelestial")
+    if celestial is None:
+        return
+    celestial["nightsky_period_s"] = float(
+        getattr(settings, "sky_rotation_period_s", 0.0)
+    )
+    celestial["nightsky_fps"] = float(scene.render.fps)
+
+
+def _frame_handler(scene) -> None:
+    """frame_change_post: планетами и Луной — только если сцена есть."""
+    try:
+        settings = scene.night_sky
+        if not hasattr(settings, "sky_rotation_period_s"):
+            return
+        _sync_driver_props(scene, settings)
+        base_jd = julian_date(parse_utc(settings.date_time_utc))
+        dt_hours = _model_time_hours(scene, settings)
+        jd_anim = base_jd + dt_hours / 24.0
+        update_planets(settings, jd_anim)
+        update_moon(settings, jd_anim)
+    except Exception:  # noqa: BLE001 — хэндлер не должен ронять Blender
+        return
+
+
+def register_handlers() -> None:
+    """Идемпотентная регистрация frame_change_post-хэндлера."""
+    global _handlers_installed
+    if _handlers_installed:
+        return
+    bpy.app.handlers.frame_change_post.append(_frame_handler)
+    _handlers_installed = True
+
+
+def unregister_handlers() -> None:
+    """Снять хэндлер (идемпотентно)."""
+    global _handlers_installed
+    if _frame_handler in bpy.app.handlers.frame_change_post:
+        bpy.app.handlers.frame_change_post.remove(_frame_handler)
+    _handlers_installed = False
