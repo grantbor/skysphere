@@ -46,9 +46,6 @@
 Disk** (zip-архив, `blender_manifest.toml` в корне архива). Ручное
 копирование в каталоги Blender системой расширений не поддерживается.
 
-Для compatibility со старым способом установки в репозитории сохранён
-`bl_info` (legacy-аддон: zip → `scripts/addons/`).
-
 Расширение требует доступ в интернет (модули Solar System/Satellites:
 Celestrak, MPC, эфемериды skyfield) — объявлен в манифесте.
 

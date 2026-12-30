@@ -16,23 +16,9 @@
         Динамические текстовые метки объектов с постоянным визуальным
         размером.
 
-Метаданные расширения — в blender_manifest.toml; bl_info сохранён для
-совместимости с legacy-установкой (zip → scripts/addons).
+Метаданные расширения — в blender_manifest.toml (bl_info удалён:
+legacy-совместимость не нужна, решение grant 2026-06).
 """
-
-bl_info = {
-    "name": "Cosmos",
-    "author": "Grant",
-    "version": (0, 2, 0),
-    "blender": (5, 3, 0),
-    "location": "View3D > Sidebar (N) > Cosmos",
-    "description": (
-        "Astronomy toolkit: celestial sphere model (stars, IAU "
-        "constellations, planets, Moon and Sun), animated solar system, "
-        "satellite constellations from TLE, dynamic object labels"
-    ),
-    "category": "3D View",
-}
 
 
 def register():
