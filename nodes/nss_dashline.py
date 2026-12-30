@@ -30,10 +30,13 @@ import bpy
 
 GROUP_NAME = "NSS_DashLine"
 
-#: дефолты как доли радиуса сферы
-DASH_RATIO = 0.012      # длина штриха
-GAP_RATIO = 0.006       # зазор между штрихами (штрих : зазор = 2 : 1)
-CYL_RADIUS_RATIO = 0.0006  # как радиус точек NSS_ConstLines
+#: дефолтные параметры штрихов эклиптики (решение grant, 2026-06):
+#: значения подобраны в Blender для эталонной сферы 100 м и масштабируются
+#: пропорционально радиусу сферы ( convention проекта «дефолты — доли сферы»)
+REFERENCE_SPHERE_RADIUS = 100.0
+DASH_M = 0.35           # длина штриха, м (при сфере 100 м)
+GAP_M = 0.22            # зазор между штрихами, м
+CYL_RADIUS_M = 0.02     # радиус цилиндра-штриха, м
 CYL_VERTICES = 12
 
 
@@ -47,20 +50,21 @@ def build_dashline_node_group(sphere_radius: float) -> bpy.types.NodeTree:
         name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry'
     )
 
+    scale = sphere_radius / REFERENCE_SPHERE_RADIUS
     dash = tree.interface.new_socket(
         name="Dash", in_out='INPUT', socket_type='NodeSocketFloat'
     )
-    dash.default_value = DASH_RATIO * sphere_radius
+    dash.default_value = DASH_M * scale
     dash.min_value = 0.0
     gap = tree.interface.new_socket(
         name="Gap", in_out='INPUT', socket_type='NodeSocketFloat'
     )
-    gap.default_value = GAP_RATIO * sphere_radius
+    gap.default_value = GAP_M * scale
     gap.min_value = 0.0
     radius = tree.interface.new_socket(
         name="Radius", in_out='INPUT', socket_type='NodeSocketFloat'
     )
-    radius.default_value = CYL_RADIUS_RATIO * sphere_radius
+    radius.default_value = CYL_RADIUS_M * scale
     radius.min_value = 0.0
     tree.interface.new_socket(
         name="Material", in_out='INPUT', socket_type='NodeSocketMaterial'
