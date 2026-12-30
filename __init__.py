@@ -1,21 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Night Sky Sphere — модель небесной сферы для Blender.
+"""Cosmos — набор астрономических инструментов для Blender.
 
-Строит воображаемую сферу ночного неба для произвольной точки Земли
-и произвольной даты/времени (UTC): звёзды до 6.5m, созвездия IAU,
-астеризмы, планеты, Луна с фазами, эклиптика, горизонт.
+Четыре модуля в одном расширении, единая N-панель (вкладка «Cosmos»):
+
+    Night Sky Sphere (astro/, gen/, nodes/, ui/, anim/, data/)
+        Модель небесной сферы: звёзды до 6.5m, созвездия IAU,
+        астеризмы, планеты, Луна с фазами, Солнце, эклиптика, горизонт;
+        анимация по таймлайну.
+
+    Solar System + Satellites (solarsystem/)
+        Анимированный генератор Солнечной системы (эфемериды skyfield)
+        и спутниковые группировки из TLE (Celestrak).
+
+    Label Generator (labels/)
+        Динамические текстовые метки объектов с постоянным визуальным
+        размером.
+
+Метаданные расширения — в blender_manifest.toml; bl_info сохранён для
+совместимости с legacy-установкой (zip → scripts/addons).
 """
 
 bl_info = {
-    "name": "Night Sky Sphere",
+    "name": "Cosmos",
     "author": "Grant",
-    "version": (0, 1, 0),
+    "version": (0, 2, 0),
     "blender": (5, 3, 0),
-    "location": "View3D > Sidebar (N) > Night Sky",
+    "location": "View3D > Sidebar (N) > Cosmos",
     "description": (
-        "Model the celestial sphere for any location on Earth and any "
-        "UTC date/time: naked-eye stars, IAU constellations, asterisms, "
-        "planets and the Moon with phases"
+        "Astronomy toolkit: celestial sphere model (stars, IAU "
+        "constellations, planets, Moon and Sun), animated solar system, "
+        "satellite constellations from TLE, dynamic object labels"
     ),
     "category": "3D View",
 }
@@ -26,9 +40,17 @@ def register():
     ui.register()
     from . import anim
     anim.register_handlers()
+    from . import labels
+    labels.register()
+    from . import solarsystem
+    solarsystem.register()
 
 
 def unregister():
+    from . import solarsystem
+    solarsystem.unregister()
+    from . import labels
+    labels.unregister()
     from . import anim
     anim.unregister_handlers()
     from . import ui

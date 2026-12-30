@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Манифест расширения Cosmos (формат по официальному примеру из
+# документации Blender: schema_version — строка, поля верхнего уровня).
+schema_version = "1.0.0"
+
+id = "cosmos"
+version = "0.2.0"
+name = "Cosmos"
+tagline = "Astronomy toolkit: night sky sphere, solar system, satellites, labels"
+maintainer = "Grant"
+# Supported types: "add-on", "asset-library", "theme"
+type = "add-on"
+
+blender_version_min = "5.3.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+copyright = [
+  "2026 Grant",
+]
+
+# Bundle-зависимости: skyfield (pure Python) для Solar System и комет.
+# numpy НЕ перечислен — он поставляется вместе с Blender.
+wheels = [
+  "./wheels/skyfield-1.55-py3-none-any.whl",
+]
+
+# Разрешения:
+#  network — TLE со Celestrak (спутники), данные комет с MPC,
+#            эфемериды skyfield (de421.bsp).
+#  files   — НЕ объявлено: skyfield кэширует de421.bsp вне каталога
+#            расширения; если при боевой установке/работе Blender
+#            откажет в записи кэша — добавить files с причиной.
+[permissions]
+network = "Download satellite TLE from Celestrak, comet orbit data from MPC, skyfield ephemeris files"
