@@ -173,3 +173,12 @@ def phase_sprite_index(phase_angle_deg: float) -> int:
     """
     phase = phase_angle_deg % 360.0
     return int(round(phase / 360.0 * 28)) % 28
+
+
+def phase_sprite_filename(phase_angle_deg: float) -> str:
+    """Имя файла спрайта в data/moon/ по углу фазы (элонгации).
+
+    Набор заказчика 1-based: phase_01 = новолуние, phase_15 =
+    полнолуние, phase_28 = idx 27 (последняя убывающая фаза).
+    """
+    return f"phase_{phase_sprite_index(phase_angle_deg) + 1:02d}.png"

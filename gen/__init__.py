@@ -43,3 +43,6 @@ def generate(context) -> None:
     if settings.horizon_mode == "LINE":
         from . import sky_layers
         sky_layers.build_horizon(context, settings)
+    if settings.show_moon:
+        from . import moon
+        moon.build(context, settings)
