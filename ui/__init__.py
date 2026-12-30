@@ -14,9 +14,43 @@ from bpy.props import (
 )
 from bpy.types import Operator, Panel, PropertyGroup
 
+from ..astro.input_parsing import compose_utc, parse_location
+
+
+def _apply_location(self, context) -> None:
+    """Update-колбэк поля «Широта°, Долгота» → канонические lat/lon.
+
+    При некорректном вводе канонические значения не трогаются
+    (генерация продолжит работать со старыми координатами).
+    """
+    try:
+        lat, lon = parse_location(self.location)
+    except ValueError:
+        return
+    self.latitude = lat
+    self.longitude = lon
+
+
+def _apply_date(self, context) -> None:
+    """Update-колбэк полей дата/время → каноническая ISO-строка UTC.
+
+    Читаются оба поля: если любое не разобрано, каноническое значение
+    date_time_utc остаётся прежним.
+    """
+    try:
+        utc = compose_utc(self.date, self.time)
+    except ValueError:
+        return
+    self.date_time_utc = utc
+
 
 class NightSkySettings(PropertyGroup):
-    """Параметры модели неба (хранятся на сцене)."""
+    """Параметры модели неба (хранятся на сцене).
+
+    Пользовательский ввод — поля location/date/time (форматы Google/Yandex
+    и YYYYMMDD/HHMMSS); канонические latitude/longitude/date_time_utc
+    заполняются их update-колбэками и читаются генератором/анимацией.
+    """
 
     sphere_radius: FloatProperty(
         name="Радиус сферы, м",
@@ -24,25 +58,56 @@ class NightSkySettings(PropertyGroup):
         min=0.001,
         soft_max=100000.0,
     )
+
+    # --- пользовательский ввод ---
+    location: StringProperty(
+        name="",
+        default="55.7558, 37.6173",
+        description=(
+            "Широта и долгота в формате Google/Yandex: "
+            "«55.018069, 82.944806» или то же без запятой "
+            "«55.018069 82.944806». Широта ±90°, долгота ±180°."
+        ),
+        update=_apply_location,
+    )
+    date: StringProperty(
+        name="Дата",
+        default="20000101",
+        description="Момент наблюдения в UTC, формат YYYYMMDD (год/месяц/день)",
+        update=_apply_date,
+    )
+    time: StringProperty(
+        name="Время",
+        default="000000",
+        description=(
+            "Время в UTC, формат HHMMSS (часы/минуты/секунды); "
+            "допустимо HHMM (секунды = 00)"
+        ),
+        update=_apply_date,
+    )
+
+    # --- канонические значения (читает gen/ и anim/) ---
     latitude: FloatProperty(
         name="Широта, °",
         default=55.7558,
         min=-90.0,
         max=90.0,
+        description="Каноническое значение; заполняется из поля «Широта°, Долгота»",
     )
     longitude: FloatProperty(
         name="Долгота (вост.), °",
         default=37.6173,
         min=-180.0,
         max=180.0,
+        description="Каноническое значение; заполняется из поля «Широта°, Долгота»",
     )
     date_time_utc: StringProperty(
         name="Дата/время (UTC)",
         default="2000-01-01 00:00:00",
         description=(
-            "Момент наблюдения в формате YYYY-MM-DD HH:MM:SS (UTC). "
-            "Примечание: IntProperty subtype='DATE_TIME' не поддерживается "
-            "в Blender 5.3 — используем ISO-строку."
+            "Каноническое значение «YYYY-MM-DD HH:MM:SS»; заполняется из "
+            "полей Дата/Время. IntProperty subtype='DATE_TIME' не "
+            "поддерживается в Blender 5.3 — отсюда строка."
         ),
     )
     show_constellations: BoolProperty(name="Созвездия", default=True)
@@ -126,7 +191,9 @@ class NIGHTSKY_PT_main(Panel):
 
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = 'Night Sky'
+    # N-вкладка Cosmos (решение grant, 2026-06): панель пока одна —
+    # Night Sky; остальные разделы Cosmos добавятся по мере портирования
+    bl_category = 'Cosmos'
 
     def draw(self, context):
         layout = self.layout
@@ -134,9 +201,11 @@ class NIGHTSKY_PT_main(Panel):
 
         box = layout.box()
         box.label(text="Точка наблюдения", icon='EMPTY_AXIS')
-        box.prop(settings, "latitude")
-        box.prop(settings, "longitude")
-        box.prop(settings, "date_time_utc")
+        box.label(text="Широта°, Долгота°")
+        box.prop(settings, "location", text="")
+        row = box.row(align=True)
+        row.prop(settings, "date")
+        row.prop(settings, "time")
         box.prop(settings, "sphere_radius")
 
         box = layout.box()
