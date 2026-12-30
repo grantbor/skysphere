@@ -25,6 +25,7 @@ from ..astro.layers import sample_ecliptic, sample_horizon
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 from ..nodes.nss_constlines import build_constline_node_group
 from ..nodes.nss_dashline import build_dashline_node_group
+from ..nodes.nss_horizon import build_horizon_node_group
 from . import GENERATED_TAG
 
 STEP_DEG = 2.0
@@ -70,8 +71,13 @@ def build_ecliptic(context, settings) -> bpy.types.Object:
 
 
 def build_horizon(context, settings) -> bpy.types.Object:
-    """Построить линию горизонта (alt = 0) и вернуть объект."""
+    """Построить горизонт (alt = 0) и вернуть объект.
+
+    GN-группа NSS_Horizon: вход Ground в модификаторе переключает
+    точечную линию горизонта ↔ непрозрачную нижнюю полусферу «земля»
+    (решение grant: режимы из панели убраны, переключение — в GN).
+    """
     points = sample_horizon(settings.sphere_radius, STEP_DEG)
-    group = build_constline_node_group(settings.sphere_radius)
+    group = build_horizon_node_group(settings.sphere_radius)
     return _make_loop_object(context, HORIZON_NAME, points, settings,
-                             group)
+                             group, "NSS_Horizon")

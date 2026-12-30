@@ -43,7 +43,7 @@ def generate(context) -> None:
     if settings.show_ecliptic:
         from . import sky_layers
         sky_layers.build_ecliptic(context, settings)
-    if settings.horizon_mode == "LINE":
+    if settings.show_horizon:
         from . import sky_layers
         sky_layers.build_horizon(context, settings)
     if settings.show_moon:

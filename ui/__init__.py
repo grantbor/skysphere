@@ -8,7 +8,6 @@
 import bpy
 from bpy.props import (
     BoolProperty,
-    EnumProperty,
     FloatProperty,
     PointerProperty,
     StringProperty,
@@ -58,14 +57,13 @@ class NightSkySettings(PropertyGroup):
         description="1.0 = реальный угловой размер",
     )
     show_ecliptic: BoolProperty(name="Эклиптика", default=False)
-    horizon_mode: EnumProperty(
+    show_horizon: BoolProperty(
         name="Горизонт",
-        items=(
-            ("NONE", "Нет", ""),
-            ("LINE", "Линия", "Кривая по alt = 0"),
-            ("GROUND", "Земля", "Непрозрачная нижняя полусфера"),
+        default=True,
+        description=(
+            "Слой горизонта; режим «линия ↔ земля» переключается входом "
+            "Ground в GN-модификаторе NSS_Horizon"
         ),
-        default="LINE",
     )
     sky_rotation_speed: FloatProperty(
         name="Скорость вращения неба",
@@ -119,6 +117,7 @@ class NIGHTSKY_PT_main(Panel):
         box.prop(settings, "show_asterisms")
         box.prop(settings, "show_planets")
         box.prop(settings, "show_ecliptic")
+        box.prop(settings, "show_horizon")
 
         box = layout.box()
         box.label(text="Луна", icon='SPHERE')
@@ -128,7 +127,6 @@ class NIGHTSKY_PT_main(Panel):
 
         box = layout.box()
         box.label(text="Окружение", icon='WORLD')
-        box.prop(settings, "horizon_mode")
         box.prop(settings, "sky_rotation_speed")
 
         layout.operator("nightsky.generate", icon='FILE_REFRESH')
