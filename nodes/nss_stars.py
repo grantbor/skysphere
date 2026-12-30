@@ -65,7 +65,7 @@ def build_star_node_group() -> bpy.types.NodeTree:
     subd = tree.interface.new_socket(
         name="Ico Subdivisions", in_out='INPUT', socket_type='NodeSocketInt'
     )
-    subd.default_value = 1
+    subd.default_value = 2
     subd.min_value = 0
     subd.max_value = 6
     tree.interface.new_socket(

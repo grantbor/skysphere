@@ -19,6 +19,7 @@ import math
 
 from .coords import altaz_to_unit_vector
 from .layout import celestial_to_position
+from .planets import AU_KM, SUN_RADIUS_KM
 
 #: среднее склонение эклиптики, J2000 (градусы)
 ECLIPTIC_OBLIQUITY_DEG = 23.4393
@@ -70,6 +71,21 @@ def moon_angular_diameter_deg(distance_re: float) -> float:
     if distance_re <= 1.0:
         raise ValueError("distance_re должен быть больше 1 радиуса Земли")
     return 2.0 * math.degrees(math.asin(1.0 / distance_re))
+
+
+def sun_angular_diameter_deg(distance_au: float) -> float:
+    """Угловой диаметр Солнца (градусы) по расстоянию Земля–Солнце, а.е.
+
+    θ = 2·atan(R☉ / d). При 1 а.е. ≈ 0.533°; перигелий (0.983 а.е.)
+    ≈ 0.542°, афелий (1.017 а.е.) ≈ 0.524°.
+
+    :raises ValueError: если distance_au <= 0.
+    """
+    if distance_au <= 0.0:
+        raise ValueError("distance_au должен быть положительным")
+    return 2.0 * math.degrees(
+        math.atan(SUN_RADIUS_KM / (distance_au * AU_KM))
+    )
 
 
 def chord_length_m(radius_m: float, ang_deg: float) -> float:

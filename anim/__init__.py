@@ -35,6 +35,7 @@ from ..astro.planets import (
     PLANETS,
     planet_geocentric_radec_deg,
     sun_geocentric_radec_deg,
+    sun_geocentric_state,
 )
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
 
@@ -44,8 +45,12 @@ _MOON_DATA_DIR = os.path.join(_REPO_ROOT, "data", "moon")
 PLANETS_OBJECT_PREFIX = "NightSkyPlanet_"
 MOON_OBJECT_NAME = "NightSkyMoon"
 MOON_MATERIAL_NAME = "NSS_Moon"
+SUN_OBJECT_NAME = "NightSkySun"
 
 _handlers_installed = False
+#: уже показанные ошибки frame-хэндлера (чтобы не спамить консоль)
+_reported_errors: set[str] = set()
+_zero_period_reported = False
 
 
 def _model_time_hours(scene, settings) -> float:
@@ -67,7 +72,7 @@ def update_planets(settings, jd_anim: float) -> None:
     """
     lst = lst_degrees(jd_anim, settings.longitude)
     for name in PLANETS:
-        obj = bpy.data.objects.get(f"{PLANET_OBJECT_PREFIX}{name}")
+        obj = bpy.data.objects.get(f"{PLANETS_OBJECT_PREFIX}{name}")
         if obj is None:
             continue
         ra, dec = planet_geocentric_radec_deg(jd_anim, name)
@@ -115,6 +120,24 @@ def update_moon(settings, jd_anim: float) -> None:
                 node.image = image
 
 
+def update_sun(settings, jd_anim: float) -> None:
+    """Переместить объект Солнца NightSkySun на момент jd_anim.
+
+    Ориентация не обновляется: икосфера одинаково выглядит с любых
+    ракурсов. Радиус (угловой размер) фиксируется при генерации —
+    за анимацию расстояние Земля–Солнце меняется ничтожно.
+    """
+    obj = bpy.data.objects.get(SUN_OBJECT_NAME)
+    if obj is None:
+        return
+    lst = lst_degrees(jd_anim, settings.longitude)
+    state = sun_geocentric_state(jd_anim)
+    obj.location = celestial_to_position(
+        state["ra_deg"], state["dec_deg"], lst,
+        settings.latitude, settings.sphere_radius,
+    )
+
+
 def _sync_driver_props(scene, settings) -> None:
     """Синхронизировать кастомные проперти драйвера на NightSkyCelestial.
 
@@ -133,19 +156,40 @@ def _sync_driver_props(scene, settings) -> None:
 
 
 def _frame_handler(scene) -> None:
-    """frame_change_post: планетами и Луной — только если сцена есть."""
+    """frame_change_post: планетами, Луной и Солнцем — если сцена есть.
+
+    Исключения не роняют Blender, но печатаются в системную консоль
+    (Window > Toggle System Console) по одному разу на тип ошибки —
+    прежнее молчание делало диагностику невозможной.
+    """
+    global _zero_period_reported
     try:
         settings = scene.night_sky
         if not hasattr(settings, "sky_rotation_period_s"):
             return
         _sync_driver_props(scene, settings)
+        if not settings.sky_rotation_period_s or settings.sky_rotation_period_s <= 0.0:
+            if not _zero_period_reported:
+                _zero_period_reported = True
+                print(
+                    "[Night Sky] Период вращения = 0: планеты/Луна/Солнце "
+                    "статичны (задай 'Период вращения, с' в панели)."
+                )
+            return
+        _zero_period_reported = False
         base_jd = julian_date(parse_utc(settings.date_time_utc))
         dt_hours = _model_time_hours(scene, settings)
         jd_anim = base_jd + dt_hours / 24.0
         update_planets(settings, jd_anim)
         update_moon(settings, jd_anim)
-    except Exception:  # noqa: BLE001 — хэндлер не должен ронять Blender
-        return
+        update_sun(settings, jd_anim)
+    except Exception as exc:  # noqa: BLE001 — хэндлер не должен ронять Blender
+        import traceback
+        tb = traceback.format_exc()
+        key = tb.splitlines()[-1] if tb.splitlines() else str(exc)
+        if key not in _reported_errors:
+            _reported_errors.add(key)
+            print("[Night Sky] Ошибка frame-хэндлера (один раз на тип):\n" + tb)
 
 
 def register_handlers() -> None:

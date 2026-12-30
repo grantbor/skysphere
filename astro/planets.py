@@ -75,6 +75,10 @@ PLANETS: tuple[str, ...] = (
     "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune",
 )
 
+#: экваториальный радиус Солнца, км; астрономическая единица, км (IAU 2012)
+SUN_RADIUS_KM = 695_700.0
+AU_KM = 149_597_870.7
+
 
 def day_number(jd: float) -> float:
     """«День Шлитера» d: сутки от 1999 Dec 31.0 UT."""
@@ -107,21 +111,35 @@ def _make_orbit(name: str, d: float) -> Orbit:
     return Orbit(**{k: v[0] + v[1] * d for k, v in table.items()})
 
 
-def sun_geocentric_radec_deg(
+def sun_geocentric_state(
     jd: float, epoch: float | None = None
-) -> tuple[float, float]:
-    """Геоцентрические RA/Dec Солнца (градусы).
+) -> dict:
+    """Состояние Солнца: {"ra_deg", "dec_deg", "distance_au"}.
+
+    distance_au — геоцентрическое расстояние Земля–Солнце в а.е.
+    (используется для углового диаметра: 0.983..1.017 в году →
+    θ ≈ 0.542°..0.524°).
 
     :param epoch: если задана (напр. 2000.0), координаты переводятся
         в стандартную эпоху приближённым прецессионным поворотом.
     """
     d = day_number(jd)
-    xs, ys, _ = orbit_position_deg(_make_orbit("earth", d))  # видимая орбита
+    xs, ys, zs = orbit_position_deg(_make_orbit("earth", d))  # видимая орбита
+    distance_au = math.hypot(xs, ys, zs)
     if epoch is not None:
         xs, ys = _rotate_ecliptic_z(xs, ys, precession_correction_deg(d, epoch))
-    # орбита «Солнца» уже в плоскости эклиптики, z == 0; переводим в экватор.
-    xe, ye, ze = ecliptic_to_equatorial_deg(xs, ys, 0.0, obliquity_deg(d))
-    return equatorial_radec_deg(xe, ye, ze)
+    # орбита «Солнца» уже в плоскости эклиптики (z == 0); в экватор.
+    xe, ye, ze = ecliptic_to_equatorial_deg(xs, ys, zs, obliquity_deg(d))
+    ra, dec = equatorial_radec_deg(xe, ye, ze)
+    return {"ra_deg": ra, "dec_deg": dec, "distance_au": distance_au}
+
+
+def sun_geocentric_radec_deg(
+    jd: float, epoch: float | None = None
+) -> tuple[float, float]:
+    """Геоцентрические RA/Dec Солнца (градусы)."""
+    state = sun_geocentric_state(jd, epoch=epoch)
+    return state["ra_deg"], state["dec_deg"]
 
 
 def planet_geocentric_radec_deg(

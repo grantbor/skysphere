@@ -24,9 +24,14 @@ GROUP_NAME = "NSS_Planets"
 #: дефолтный радиус точки планеты как доля радиуса сферы
 PLANET_RADIUS_RATIO = 0.0012
 
+#: дефолтная разбивость икосферы планет/Солнца (решение grant, 2026-06)
+ICO_SUBDIVISIONS = 3
+
 
 def build_planet_node_group(
-    sphere_radius: float, name: str = GROUP_NAME
+    sphere_radius: float,
+    name: str = GROUP_NAME,
+    radius_m: float | None = None,
 ) -> bpy.types.NodeTree:
     """Построить GN-группу планет для заданного радиуса сферы.
 
@@ -34,6 +39,8 @@ def build_planet_node_group(
         каждую — у каждой свой материал-дефолт сокета интерфейса;
         Blender 5.3: запись входа через modifier[identifier] не
         поддерживается, см. gen/materials.py).
+    :param radius_m: если задан — физический радиус икосферы (Солнце
+        реального углового размера); иначе PLANET_RADIUS_RATIO × сфера.
     """
     tree = bpy.data.node_groups.new(name, 'GeometryNodeTree')
     tree.interface.new_socket(
@@ -46,8 +53,17 @@ def build_planet_node_group(
     radius = tree.interface.new_socket(
         name="Radius", in_out='INPUT', socket_type='NodeSocketFloat'
     )
-    radius.default_value = PLANET_RADIUS_RATIO * sphere_radius
+    radius.default_value = (
+        radius_m if radius_m is not None
+        else PLANET_RADIUS_RATIO * sphere_radius
+    )
     radius.min_value = 0.0
+    subd = tree.interface.new_socket(
+        name="Ico Subdivisions", in_out='INPUT', socket_type='NodeSocketInt'
+    )
+    subd.default_value = ICO_SUBDIVISIONS
+    subd.min_value = 0
+    subd.max_value = 6
     tree.interface.new_socket(
         name="Material", in_out='INPUT', socket_type='NodeSocketMaterial'
     )
@@ -61,7 +77,8 @@ def build_planet_node_group(
     ico = nodes.new('GeometryNodeMeshIcoSphere')
     ico.location = (-700, -250)
     ico.inputs['Radius'].default_value = 1.0
-    ico.inputs['Subdivisions'].default_value = 1
+    ico.inputs['Subdivisions'].default_value = ICO_SUBDIVISIONS
+    links.new(group_in.outputs['Ico Subdivisions'], ico.inputs['Subdivisions'])
 
     inst = nodes.new('GeometryNodeInstanceOnPoints')
     inst.location = (-300, 0)

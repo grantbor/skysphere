@@ -56,6 +56,14 @@ class NightSkySettings(PropertyGroup):
         max=100.0,
         description="1.0 = реальный угловой размер",
     )
+    show_sun: BoolProperty(name="Солнце", default=True)
+    sun_visual_scale: FloatProperty(
+        name="Масштаб Солнца",
+        default=1.0,
+        min=0.01,
+        max=100.0,
+        description="1.0 = реальный угловой размер (≈0.53°, зависит от расстояния)",
+    )
     show_ecliptic: BoolProperty(name="Эклиптика", default=False)
     show_horizon: BoolProperty(
         name="Горизонт",
@@ -144,6 +152,12 @@ class NIGHTSKY_PT_main(Panel):
         box.prop(settings, "show_moon")
         if settings.show_moon:
             box.prop(settings, "moon_visual_scale")
+
+        box = layout.box()
+        box.label(text="Солнце", icon='LIGHT_SUN')
+        box.prop(settings, "show_sun")
+        if settings.show_sun:
+            box.prop(settings, "sun_visual_scale")
 
         box = layout.box()
         box.label(text="Окружение", icon='WORLD')

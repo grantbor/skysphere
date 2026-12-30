@@ -140,6 +140,9 @@ def generate(context) -> None:
     if settings.show_planets:
         from . import planets
         planets.build(context, settings)
+    if settings.show_sun:
+        from . import sun
+        sun.build(context, settings)
     if settings.show_ecliptic:
         from . import sky_layers
         celestial_objs.append(sky_layers.build_ecliptic(context, settings))

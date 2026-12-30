@@ -64,6 +64,12 @@ def build_horizon_node_group(sphere_radius: float) -> bpy.types.NodeTree:
     )
     dot_radius.default_value = DOT_RADIUS_RATIO * sphere_radius
     dot_radius.min_value = 0.0
+    subd = tree.interface.new_socket(
+        name="Ico Subdivisions", in_out='INPUT', socket_type='NodeSocketInt'
+    )
+    subd.default_value = 1
+    subd.min_value = 0
+    subd.max_value = 6
     material = tree.interface.new_socket(
         name="Material", in_out='INPUT', socket_type='NodeSocketMaterial'
     )
@@ -93,6 +99,7 @@ def build_horizon_node_group(sphere_radius: float) -> bpy.types.NodeTree:
     ico.location = (-700, -50)
     ico.inputs['Radius'].default_value = 1.0
     ico.inputs['Subdivisions'].default_value = 1
+    links.new(group_in.outputs['Ico Subdivisions'], ico.inputs['Subdivisions'])
 
     inst = nodes.new('GeometryNodeInstanceOnPoints')
     inst.location = (-500, 150)

@@ -33,6 +33,7 @@ MATERIAL_NAME_PREFIX = "NSS_"
 
 #: слой -> (сила эмиссии, цвет "#RRGGBB[AA]")
 DEFAULT_MATERIALS: dict[str, tuple[float, str]] = {
+    "Sun": (10.0, "#FFFFE4FF"),
     "Stars": (2.0, "#FFFFFF"),
     "ConstLines": (1.0, "#7DC6FF"),
     "AsterLines": (1.0, "#7DC6FF"),
