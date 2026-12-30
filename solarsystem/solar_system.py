@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Модуль Cosmos — Solar System + Satellites.
 
-Генератор анимированной Солнечной системы (позиции планет через
-skyfield-эфемериды, орбиты из кеплеровых элементов) и генератор
-спутниковых группировок (TLE с Celestrak). pandas удалён из зависимостей
-(разбор комет больше не требует pandas; данные кометы — обычный dict,
-skyfield.mpc.comet_orbit принимает dict наравне с Series).
+Генератор анимированной Солнечной системы: позиции планет — через своё
+астро-ядро astro/ephemeris.py (методика Шлитера, гелиоцентрическая
+эклиптика, а.е.); кометы — кеплерова механика astro.ephemeris по
+MPC-элементам (онлайн-страницы MPC). Спутниковые группировки — TLE с
+Celestrak. Внешних бинарных зависимостей нет (skyfield + de421.bsp
+удалены на этапе 2 «reuse эфемерид», 2026-06).
 
 Исходник: отдельный аддон grantbor «Solar System Utils» 1.0.0
 (Blender 5.0.1); упакован в подпакет Cosmos, bl_info удалён
@@ -26,19 +27,10 @@ from datetime import datetime, timedelta, timezone
 from bpy.types import Panel, Operator, PropertyGroup
 from bpy.props import (StringProperty, FloatProperty, IntProperty, 
                       BoolProperty, PointerProperty, EnumProperty)
-# pandas удалён (решение grant, 2026-06): данные кометы передаются
-# обычным dict — skyfield.mpc.comet_orbit принимает dict наравне с Series.
-
-# ==================== SKYFIELD CHECK ====================
-try:
-    from skyfield.api import load
-    from skyfield.data import mpc
-    from skyfield.constants import GM_SUN_Pitjeva_2005_km3_s2 as GM_SUN
-    SKYFIELD_AVAILABLE = True
-except ImportError:
-    SKYFIELD_AVAILABLE = False
-    print("\n⚠️  Skyfield not installed. Install with:")
-    print("   pip install skyfield\n")
+# Астро-ядро Cosmos: гелиоцентрические позиции планет и кеплерова
+# механика комет (этап 2 «reuse эфемерид»: skyfield + de421.bsp удалены).
+from ..astro import ephemeris as nss_eph
+from ..astro.time_sideral import julian_date
 
 # ==================== SOLAR SYSTEM CONFIG ====================
 SOLAR_DEFAULT_START_DATE = "2026-01-01"
@@ -58,17 +50,6 @@ SOLAR_PLANET_DATA = [
     {"name": "Uranus",  "color": (0.19, 0.62, 0.8, 1.0)},
     {"name": "Neptune", "color": (0.1, 0.18, 0.8, 1.0)}
 ]
-
-SOLAR_SKYFIELD_NAMES = {
-    "Mercury": "MERCURY",
-    "Venus": "VENUS", 
-    "Earth": "EARTH",
-    "Mars": "MARS",
-    "Jupiter": "JUPITER BARYCENTER",
-    "Saturn": "SATURN BARYCENTER",
-    "Uranus": "URANUS BARYCENTER",
-    "Neptune": "NEPTUNE BARYCENTER"
-}
 
 SOLAR_ORBIT_POINTS = 96
 SOLAR_G = 0.000295912208
@@ -499,118 +480,93 @@ def solar_get_comet_from_mpc_url(url):
         
         comet_data = {}
         perihelion_jd = None
-        
+
+        def _num(value):
+            """Первое числовое поле строки (MPC пишет «0.5860 AU»)."""
+            m = re.search(r'[-+]?\d*\.?\d+', str(value))
+            return float(m.group()) if m else None
+
         for key, value in parser.data.items():
             if 'eccentricity' in key:
-                comet_data['eccentricity'] = value
+                comet_data['e'] = _num(value)
             elif 'perihelion distance' in key:
-                comet_data['perihelion_distance_au'] = value
+                comet_data['q'] = _num(value)
             elif 'inclination' in key:
-                comet_data['inclination'] = value
+                comet_data['i_deg'] = _num(value)
             elif 'argument of perihelion' in key:
-                comet_data['argument_of_perihelion_degrees'] = value
+                comet_data['peri_deg'] = _num(value)
             elif 'ascending node' in key:
-                comet_data['longitude_of_ascending_node_degrees'] = value
-            elif 'perihelion jd' in key:
-                perihelion_jd = value
-        
-        required = ['eccentricity', 'perihelion_distance_au', 'inclination']
-        if all(r in comet_data for r in required) and perihelion_jd:
+                comet_data['node_deg'] = _num(value)
+            elif 'perihelion' in key and perihelion_jd is None:
+                # MPC: «Perihelion JD 2460592.xxx» или дата «2024 Sept. 9.0 TT»
+                if isinstance(value, (int, float)):
+                    perihelion_jd = float(value)
+                else:
+                    try:
+                        perihelion_jd = nss_eph.mpc_date_to_jd(str(value))
+                    except ValueError:
+                        pass
+
+        if (comet_data.get('e') is not None
+                and comet_data.get('q') is not None
+                and comet_data.get('i_deg') is not None
+                and perihelion_jd is not None):
             print(f"\n  ✅ Found comet: {comet_name}")
-            
-            from skyfield.api import load
-            ts = load.timescale()
-            t = ts.tt(jd=perihelion_jd)
-            
-            mpc_data = {
-                'designation': comet_name,
-                'epoch': 'J2000',
-                'perihelion_year': t.utc.year,
-                'perihelion_month': t.utc.month,
-                'perihelion_day': int(t.utc.day),
-                'perihelion_distance_au': comet_data['perihelion_distance_au'],
-                'eccentricity': comet_data['eccentricity'],
-                'inclination_degrees': comet_data['inclination'],
-                'argument_of_perihelion_degrees': comet_data.get('argument_of_perihelion_degrees', 0.0),
-                'longitude_of_ascending_node_degrees': comet_data.get('longitude_of_ascending_node_degrees', 0.0),
-                'ref': 'MPC',
-            }
-            
-            # dict вместо pd.Series: consumer использует .get(), а
-            # skyfield.mpc.comet_orbit принимает dict
-            return mpc_data, comet_name
-        
+            orbit = nss_eph.CometOrbit(
+                e=comet_data['e'],
+                q=comet_data['q'],
+                i_deg=comet_data['i_deg'],
+                node_deg=comet_data.get('node_deg') or 0.0,
+                peri_deg=comet_data.get('peri_deg') or 0.0,
+                tp_jd=perihelion_jd,
+            )
+            return orbit, comet_name
+
+        print("  ⚠️ MPC-страница: не найдены полные элементы орбиты (e/q/i/Tp)")
         return None, None
         
     except Exception as e:
         print(f"  ❌ Error: {str(e)}")
         return None, None
 
-def solar_get_planet_position_at_date(planet_name, date_obj, planets, sun, ts, rot_matrix):
-    """Get planet position at specific date"""
-    skyfield_name = SOLAR_SKYFIELD_NAMES[planet_name]
-    target = planets[skyfield_name]
-    
-    t = ts.utc(date_obj.year, date_obj.month, date_obj.day)
-    astrometric = (target - sun).at(t)
-    pos = astrometric.position.au
-    
+def solar_get_planet_position_at_date(planet_name, date_obj, rot_matrix):
+    """Гелиоцентрическая позиция планеты (а.е., эклиптика «на дату»).
+
+    Методика Шлитера через astro.ephemeris; для «Earth» знак уже
+    инвертирован (истинная гелиоцентрическая Земля, а не видимая
+    орбита Солнца).
+    """
+    jd = julian_date(date_obj.replace(tzinfo=timezone.utc))
+    pos = nss_eph.planet_heliocentric(jd, planet_name.lower())
     if rot_matrix is not None:
         pos = np.dot(rot_matrix, pos)
-    
-    return pos
+    return tuple(pos)
 
-def solar_create_comet_orbit(comet_series, name, rot_matrix, z_scale):
+def solar_create_comet_orbit(comet_orbit, name, rot_matrix, z_scale):
     """Create comet orbit with appropriate number of revolutions"""
-    if not SKYFIELD_AVAILABLE:
-        return None
-    
-    eph = load('de421.bsp')
-    sun = eph['sun']
-    ts = load.timescale()
-    
     try:
-        comet_sky = sun + mpc.comet_orbit(comet_series, ts, GM_SUN)
+        # Периодическая комета — один оборот; непериодическая — дуга 50 лет
+        if comet_orbit.e < 1.0:
+            half_span_days = comet_orbit.period_days / 2.0
+        else:
+            half_span_days = 25.0 * 365.25
         
-        # Получаем дату перигелия
-        perihelion_jd = comet_series.get('perihelion_jd', 
-                         comet_series.get('t', 2456625.27905))
-        t_peri = ts.tt(jd=perihelion_jd)
-        peri_date = datetime(t_peri.utc.year, t_peri.utc.month, int(t_peri.utc.day))
+        # Ограничиваем диапазон 1900–2050 (как в прежней skyfield-ветке)
+        jd_min = nss_eph.jd_from_calendar(1900, 1, 1.0)
+        jd_max = nss_eph.jd_from_calendar(2050, 1, 1.0)
+        jd_start = max(comet_orbit.tp_jd - half_span_days, jd_min)
+        jd_end = min(comet_orbit.tp_jd + half_span_days, jd_max)
+        
+        num_points = SOLAR_ORBIT_POINTS * 2
+        total_days = jd_end - jd_start
         
         positions = []
-        num_points = SOLAR_ORBIT_POINTS * 2
-        e = comet_series.get('eccentricity', 1.0)
-        
-        # Определяем диапазон для орбиты
-        if e < 1.0:
-            # Периодическая комета - один оборот
-            period_years = comet_series.get('period', 5.5)
-            period_days = period_years * 365.25
-            orbit_start = peri_date - timedelta(days=period_days/2)
-            orbit_end = peri_date + timedelta(days=period_days/2)
-        else:
-            # Непериодическая - дуга 50 лет
-            orbit_start = peri_date - timedelta(days=25*365.25)
-            orbit_end = peri_date + timedelta(days=25*365.25)
-        
-        # Ограничиваем диапазон эфемеридами
-        orbit_start = max(orbit_start, datetime(1900, 1, 1))
-        orbit_end = min(orbit_end, datetime(2050, 1, 1))
-        
-        total_days = (orbit_end - orbit_start).days
-        
         for i in range(num_points):
-            t_date = orbit_start + timedelta(days=(i / (num_points-1)) * total_days)
-            t = ts.utc(t_date.year, t_date.month, t_date.day)
-            
-            try:
-                pos = (comet_sky - sun).at(t).position.au
-                if rot_matrix is not None:
-                    pos = np.dot(rot_matrix, pos)
-                positions.append((pos[0], pos[1], pos[2]))
-            except:
-                continue
+            jd = jd_start + (i / (num_points - 1)) * total_days
+            pos = nss_eph.comet_heliocentric(comet_orbit, jd)
+            if rot_matrix is not None:
+                pos = np.dot(rot_matrix, pos)
+            positions.append((pos[0], pos[1], pos[2]))
         
         if len(positions) >= 3:
             return solar_create_3d_orbit(positions, f"Comet_{name}", 
@@ -675,15 +631,9 @@ def solar_create_3d_orbit(positions, name, color=(0.3, 0.3, 0.8, 1.0), is_comet=
     
     return orbit_obj
 
-def solar_setup_animation(planet_objects, comet_obj, comet_series, start_date, end_date, 
+def solar_setup_animation(planet_objects, comet_obj, comet_orbit, start_date, end_date, 
                          days_per_frame, align_to_ecliptic, z_scale):
     """Setup animation for planets and comet"""
-    if not SKYFIELD_AVAILABLE:
-        return 0
-    
-    eph = load('de421.bsp')
-    sun = eph['sun']
-    ts = load.timescale()
     rot_matrix = solar_get_ecliptic_rotation_matrix() if align_to_ecliptic else None
     
     start = datetime.strptime(start_date, "%Y-%m-%d")
@@ -702,7 +652,7 @@ def solar_setup_animation(planet_objects, comet_obj, comet_series, start_date, e
         print(f"\nAnimating {planet_name}...")
         for frame in range(1, total_frames + 1):
             current_date = start + timedelta(days=(frame-1) * days_per_frame)
-            pos = solar_get_planet_position_at_date(planet_name, current_date, eph, sun, ts, rot_matrix)
+            pos = solar_get_planet_position_at_date(planet_name, current_date, rot_matrix)
             # ===== ВАЖНО: применяем z_scale к позиции планеты =====
             pos_scaled = (pos[0], pos[1], pos[2] * z_scale)
             planet_obj.location = pos_scaled
@@ -710,14 +660,13 @@ def solar_setup_animation(planet_objects, comet_obj, comet_series, start_date, e
         print(f"  Created {total_frames} keyframes")
     
     
-    if comet_obj and comet_series is not None:
+    if comet_obj and comet_orbit is not None:
         print(f"\nAnimating comet...")
         try:
-            comet_sky = sun + mpc.comet_orbit(comet_series, ts, GM_SUN)
             for frame in range(1, total_frames + 1):
                 current_date = start + timedelta(days=(frame-1) * days_per_frame)
-                t = ts.utc(current_date.year, current_date.month, current_date.day)
-                pos = (comet_sky - sun).at(t).position.au
+                jd = julian_date(current_date.replace(tzinfo=timezone.utc))
+                pos = nss_eph.comet_heliocentric(comet_orbit, jd)
                 if rot_matrix is not None:
                     pos = np.dot(rot_matrix, pos)
                 # Для кометы оставляем z_scale
@@ -755,10 +704,6 @@ class SOLARSYSTEM_OT_generate(Operator):
     def execute(self, context):
         props = context.scene.solar_system_props
         
-        if not SKYFIELD_AVAILABLE:
-            self.report({'ERROR'}, "Skyfield not installed. Run: pip install skyfield")
-            return {'CANCELLED'}
-        
         clear_collection("Solar_Orbits")
         clear_collection("Solar_Comets")
         
@@ -770,11 +715,8 @@ class SOLARSYSTEM_OT_generate(Operator):
         
         rot_matrix = solar_get_ecliptic_rotation_matrix() if props.align_to_ecliptic else None
         
-        eph = load('de421.bsp')
-        sun_eph = eph['sun']
-        ts = load.timescale()
         start_obj = datetime.strptime(props.start_date, "%Y-%m-%d")
-        t0 = ts.utc(start_obj.year, start_obj.month, start_obj.day)
+        t0_jd = julian_date(start_obj.replace(tzinfo=timezone.utc))
         
         orbit_colors = [
             (0.8, 0.77, 0.68, 1.0), (0.8, 0.5, 0.17, 1.0), (0.15, 0.3, 0.8, 1.0),
@@ -784,10 +726,8 @@ class SOLARSYSTEM_OT_generate(Operator):
         
         for i, (name, planet_obj) in enumerate(planet_objects.items()):
             try:
-                target = eph[SOLAR_SKYFIELD_NAMES[name]]
-                astrometric = (target - sun_eph).at(t0)
-                pos = astrometric.position.au
-                vel = astrometric.velocity.au_per_d
+                pos = nss_eph.planet_heliocentric(t0_jd, name.lower())
+                vel = nss_eph.planet_heliocentric_velocity(t0_jd, name.lower())
                 
                 if rot_matrix is not None:
                     pos = np.dot(rot_matrix, pos)
@@ -802,16 +742,14 @@ class SOLARSYSTEM_OT_generate(Operator):
                 print(f"Error creating orbit for {name}: {e}")
         
         comet_obj = None
-        comet_series = None
+        comet_orbit = None
         
         if props.comet_url:
-            comet_series, comet_name = solar_get_comet_from_mpc_url(props.comet_url)
-            if comet_series is not None:
-                solar_create_comet_orbit(comet_series, comet_name, rot_matrix, props.z_scale)
+            comet_orbit, comet_name = solar_get_comet_from_mpc_url(props.comet_url)
+            if comet_orbit is not None:
+                solar_create_comet_orbit(comet_orbit, comet_name, rot_matrix, props.z_scale)
                 
-                comet_sky = sun_eph + mpc.comet_orbit(comet_series, ts, GM_SUN)
-                t0_comet = ts.utc(start_obj.year, start_obj.month, start_obj.day)
-                pos = (comet_sky - sun_eph).at(t0_comet).position.au
+                pos = nss_eph.comet_heliocentric(comet_orbit, t0_jd)
                 
                 if rot_matrix is not None:
                     pos = np.dot(rot_matrix, pos)
@@ -828,7 +766,7 @@ class SOLARSYSTEM_OT_generate(Operator):
                     col.objects.unlink(comet_obj)
                 comet_collection.objects.link(comet_obj)
         
-        solar_setup_animation(planet_objects, comet_obj, comet_series, 
+        solar_setup_animation(planet_objects, comet_obj, comet_orbit, 
                              props.start_date, props.end_date, 
                              props.days_per_frame, props.align_to_ecliptic, 
                              props.z_scale)

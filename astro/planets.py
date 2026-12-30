@@ -75,6 +75,10 @@ PLANETS: tuple[str, ...] = (
     "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune",
 )
 
+#: Все тела с элементами орбит, включая Землю (для гелиоцентрических
+#: раскладок Солнечной системы — astro/ephemeris.py).
+ALL_BODIES: tuple[str, ...] = PLANETS + ("earth",)
+
 #: экваториальный радиус Солнца, км; астрономическая единица, км (IAU 2012)
 SUN_RADIUS_KM = 695_700.0
 AU_KM = 149_597_870.7
@@ -106,9 +110,16 @@ def obliquity_deg(d: float) -> float:
     return 23.4393 - 3.563e-7 * d
 
 
-def _make_orbit(name: str, d: float) -> Orbit:
-    table = _PLANET_ELEMENTS[name]
+def make_orbit(name: str, d: float) -> Orbit:
+    """Элементы тела (ключ из ALL_BODIES) на «дне Шлитера» d."""
+    try:
+        table = _PLANET_ELEMENTS[name]
+    except KeyError:
+        raise KeyError(f"неизвестное тело: {name}") from None
     return Orbit(**{k: v[0] + v[1] * d for k, v in table.items()})
+
+
+_make_orbit = make_orbit
 
 
 def sun_geocentric_state(

@@ -20,17 +20,12 @@ copyright = [
   "2026 Grant",
 ]
 
-# Bundle-зависимости: skyfield (pure Python) для Solar System и комет.
-# numpy НЕ перечислен — он поставляется вместе с Blender.
-wheels = [
-  "./wheels/skyfield-1.55-py3-none-any.whl",
-]
-
+# Bundle-зависимостей нет: эфемериды — собственное астро-ядро astro/
+# (методика Шлитера + кеплерова механика комет; этап 2 «reuse эфемерид»,
+# 2026-06: skyfield-wheel и de421.bsp удалены).
+#
 # Разрешения:
-#  network — TLE со Celestrak (спутники), данные комет с MPC,
-#            эфемериды skyfield (de421.bsp).
-#  files   — НЕ объявлено: skyfield кэширует de421.bsp вне каталога
-#            расширения; если при боевой установке/работе Blender
-#            откажет в записи кэша — добавить files с причиной.
+#  network — TLE со Celestrak (спутники), элементы комет со страниц MPC.
+#  files   — НЕ объявлено: внешних кэшей/записи вне каталога расширения нет.
 [permissions]
-network = "Download satellite TLE from Celestrak, comet orbit data from MPC, skyfield ephemeris files"
+network = "Download satellite TLE from Celestrak and comet orbit elements from MPC"
