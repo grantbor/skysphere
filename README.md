@@ -52,8 +52,9 @@ Celestrak, MPC, эфемериды skyfield) — объявлен в маниф�
 ## Источники данных
 
 - Звёзды: Yale Bright Star Catalog (VizieR V/50), public domain.
-- Границы созвездий: Roman 1987 (VizieR VI/42); линии фигур: CC0-набор
-  (johanley/constellation-lines) + Men/Sex от проекта.
+- Границы созвездий: Roman 1987 (VizieR VI/42); линии фигур: Stellarium
+  modern_iau (фигуры IAU, Alan MacRobert et al.), конвертация HIP→HR;
+  данные Stellarium — GPL-2.0-or-later, совместимо с GPL-3.0-or-later.
 - Астеризмы: собственный набор (data/asterisms/*.json).
 - Эфемериды Night Sky: алгоритмы Шлитера, верифицированы по JPL Horizons.
 - Solar System/Satellites: skyfield (эфемериды de421), Celestrak TLE, MPC.
