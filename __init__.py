@@ -17,8 +17,9 @@
         Динамические текстовые метки объектов с постоянным визуальным
         размером.
 
-Метаданные расширения — в blender_manifest.toml (bl_info удалён:
-legacy-совместимость не нужна, решение grant 2026-06).
+Модули: Night Sky Sphere, Solar System + Satellites, Meteor Showers,
+Label Generator. Метаданные расширения — в blender_manifest.toml
+(bl_info удалён: legacy-совместимость не нужна, решение grant 2026-06).
 """
 
 
@@ -31,9 +32,13 @@ def register():
     labels.register()
     from . import solarsystem
     solarsystem.register()
+    from . import meteors
+    meteors.register()
 
 
 def unregister():
+    from . import meteors
+    meteors.unregister()
     from . import solarsystem
     solarsystem.unregister()
     from . import labels

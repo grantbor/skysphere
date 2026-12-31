@@ -46,6 +46,8 @@ DEFAULT_MATERIALS: dict[str, tuple[float, str]] = {
     "Saturn": (1.8, "#FFCD87"),
     "Uranus": (1.0, "#93DBFF"),
     "Neptune": (1.0, "#3E9EFF"),
+    "Meteors": (2.0, "#FFF2D9"),
+    "MeteorOrbit": (1.0, "#FFB38E"),
 }
 
 

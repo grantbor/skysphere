@@ -1,0 +1,227 @@
+{
+  "_meta": {
+    "description": "Каталог метеорных потоков для модуля Meteor Showers. Орбиты родительских тел (JPL-стиль): a, q в а.е.; e безразмерна; i, om (Ω), w (ω), ma (средняя аномалия на эпоху) в градусах; epoch в JD.",
+    "source": "meteorshowers.org (Ian Webster); орбитальные элементы: Peter Jenniskens / NASA CAMS (SETI Institute)",
+    "retrieved": "2026-12-31",
+    "regenerate": "tools/fetch_meteor_showers.py (требует интернет)",
+    "note": "Скрытые потоки сайта (Kappa Cygnids, Omicron Eridanids) не включены: у них нет source_orbit, только файлы CAMS-орбит /js/data/*.json — могут быть добавлены позже."
+  },
+  "showers": [
+    {
+      "name": "Alpha Capricornids",
+      "iau_number": 1,
+      "peak": "late July",
+      "date": "0731",
+      "source_type": "comet",
+      "source_name": "169P/NEAT",
+      "orbit": {
+        "epoch": 2454306.5,
+        "a": 2.604263020070025,
+        "e": 0.7669213009105551,
+        "q": 0.6069982368046702,
+        "i": 11.30426956301453,
+        "om": 176.2198405695179,
+        "w": 217.9762263570652,
+        "ma": 158.4168571978383
+      }
+    },
+    {
+      "name": "Southern Taurids",
+      "iau_number": 2,
+      "peak": "October",
+      "date": "1010",
+      "source_type": "comet",
+      "source_name": "2P/Encke",
+      "orbit": {
+        "epoch": 2457260.5,
+        "a": 2.215132168119717,
+        "e": 0.8483353543281217,
+        "q": 0.3359572353942565,
+        "i": 11.78145516019895,
+        "om": 334.5681964371267,
+        "w": 186.5460141528601,
+        "ma": 191.9830650931392
+      }
+    },
+    {
+      "name": "Southern Delta Aquariids",
+      "iau_number": 5,
+      "peak": "late July",
+      "date": "0728",
+      "source_type": "comet",
+      "source_name": "P/2008 Y12 (SOHO)",
+      "orbit": {
+        "epoch": 2455476.5,
+        "a": 3.078224129104039,
+        "e": 0.9787495374822994,
+        "q": 0.06541368647660686,
+        "i": 23.34562318136519,
+        "om": 312.5525907382889,
+        "w": 146.614161143522,
+        "ma": 119.2654854953976
+      }
+    },
+    {
+      "name": "Lyrids",
+      "iau_number": 6,
+      "peak": "April",
+      "date": "0422",
+      "source_type": "comet",
+      "source_name": "C/1861 G1 Thatcher",
+      "orbit": {
+        "epoch": 2400920.5,
+        "a": 55.6818869,
+        "e": 0.983465,
+        "q": 0.9207,
+        "i": 79.7733,
+        "om": 31.8674,
+        "w": 213.4496,
+        "ma": -0.0234598
+      }
+    },
+    {
+      "name": "Perseids",
+      "iau_number": 7,
+      "peak": "mid-August",
+      "date": "0812",
+      "source_type": "comet",
+      "source_name": "109P/Swift-Tuttle",
+      "orbit": {
+        "epoch": 2450000.5,
+        "a": 26.0920694978266,
+        "e": 0.963225755046038,
+        "q": 0.959516155068868,
+        "i": 113.453816997171,
+        "om": 139.3811920815948,
+        "w": 152.9821676305871,
+        "ma": 7.631696167124212
+      }
+    },
+    {
+      "name": "Orionids",
+      "iau_number": 8,
+      "peak": "late October",
+      "date": "1021",
+      "source_type": "comet",
+      "source_name": "1P/Halley",
+      "orbit": {
+        "epoch": 2449400.5,
+        "a": 17.8341442925537,
+        "e": 0.967142908462304,
+        "q": 0.585978111516909,
+        "i": 162.262690579161,
+        "om": 58.42008097656843,
+        "w": 111.3324851045177,
+        "ma": 38.3842644764388
+      }
+    },
+    {
+      "name": "Quadrantids",
+      "iau_number": 10,
+      "peak": "early January",
+      "date": "0103",
+      "source_type": "asteroid",
+      "source_name": "2003 EH1",
+      "orbit": {
+        "epoch": 2457000.5,
+        "a": 3.122076326984469,
+        "e": 0.6190846552236009,
+        "q": 1.189246780511523,
+        "i": 70.87628080581905,
+        "om": 282.9631889304927,
+        "w": 171.352056383936,
+        "ma": 48.43591036347674
+      }
+    },
+    {
+      "name": "Leonids",
+      "iau_number": 13,
+      "peak": "mid-November",
+      "date": "1118",
+      "source_type": "comet",
+      "source_name": "55P/Tempel-Tuttle",
+      "orbit": {
+        "epoch": 2451040.5,
+        "a": 10.3383382297577,
+        "e": 0.905552720972412,
+        "q": 0.976427915467506,
+        "i": 162.486575379434,
+        "om": 235.270989149082,
+        "w": 172.5002736828059,
+        "ma": 4.97833968468816
+      }
+    },
+    {
+      "name": "Ursids",
+      "iau_number": 15,
+      "peak": "mid-December",
+      "date": "1221",
+      "source_type": "comet",
+      "source_name": "8P/Tuttle",
+      "orbit": {
+        "epoch": 2454374.5,
+        "a": 5.699862070878575,
+        "e": 0.8197997470243816,
+        "q": 1.027116587098451,
+        "i": 54.98318484460209,
+        "om": 270.3416520050764,
+        "w": 207.5092459727414,
+        "ma": 351.4516245290291
+      }
+    },
+    {
+      "name": "Northern Taurids",
+      "iau_number": 17,
+      "peak": "November",
+      "date": "1112",
+      "source_type": "comet",
+      "source_name": "2P/Encke",
+      "orbit": {
+        "epoch": 2457260.5,
+        "a": 2.215132168119717,
+        "e": 0.8483353543281217,
+        "q": 0.3359572353942565,
+        "i": 11.78145516019895,
+        "om": 334.5681964371267,
+        "w": 186.5460141528601,
+        "ma": 191.9830650931392
+      }
+    },
+    {
+      "name": "Eta Aquariids",
+      "iau_number": 31,
+      "peak": "early May",
+      "date": "0505",
+      "source_type": "comet",
+      "source_name": "1P/Halley",
+      "orbit": {
+        "epoch": 2449400.5,
+        "a": 17.8341442925537,
+        "e": 0.967142908462304,
+        "q": 0.585978111516909,
+        "i": 162.262690579161,
+        "om": 58.42008097656843,
+        "w": 111.3324851045177,
+        "ma": 38.3842644764388
+      }
+    },
+    {
+      "name": "Geminids",
+      "iau_number": 4,
+      "peak": "mid-December",
+      "date": "1214",
+      "source_type": "asteroid",
+      "source_name": "3200 Phaethon",
+      "orbit": {
+        "epoch": 2457000.5,
+        "a": 1.271171408008421,
+        "e": 0.8898360011148798,
+        "q": 0.1400373255746363,
+        "i": 22.23995071185812,
+        "om": 265.2652193975989,
+        "w": 322.143726872288,
+        "ma": 293.7610538532383
+      }
+    }
+  ]
+}
