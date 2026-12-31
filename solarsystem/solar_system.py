@@ -28,11 +28,12 @@ from bpy.props import (StringProperty, FloatProperty, IntProperty,
 # Астро-ядро Cosmos: гелиоцентрические позиции планет и кеплерова
 # механика комет (этап 2 «reuse эфемерид»: skyfield + de421.bsp удалены).
 from ..astro import ephemeris as nss_eph
+from ..astro.input_parsing import parse_date
 from ..astro.time_sideral import julian_date
 
 # ==================== SOLAR SYSTEM CONFIG ====================
-SOLAR_DEFAULT_START_DATE = "2026-01-01"
-SOLAR_DEFAULT_END_DATE = "2027-01-01"
+SOLAR_DEFAULT_START_DATE = "20260101"
+SOLAR_DEFAULT_END_DATE = "20270101"
 SOLAR_DEFAULT_DAYS_PER_FRAME = 1
 SOLAR_DEFAULT_ALIGN_TO_ECLIPTIC = True
 SOLAR_DEFAULT_Z_SCALE = 0.2
@@ -81,6 +82,16 @@ SATELLITE_DEFAULT_MAX_SATELLITES = 500
 # Гравитационный параметр Земли (GM) в км³/с²
 GM_EARTH = 398600.4418
 EARTH_RADIUS_KM = 6371.0
+
+
+def solar_parse_user_date(text: str) -> datetime:
+    """YYYYMMDD (формат панели Night Sky) → datetime (полночь).
+
+    Унификация интерфейса Cosmos (задача 3a, grant 2026-12-31): поля
+    дат во всех модулях — YYYYMMDD; разбор и сообщения об ошибках —
+    общие с Night Sky (astro.input_parsing.parse_date).
+    """
+    return datetime.fromisoformat(parse_date(text))
 
 # ==================== SHARED UTILITIES ====================
 def create_orbit_material(name, color, strength=2.0):
@@ -207,15 +218,15 @@ class SolarSystemProperties(PropertyGroup):
     """Property group for solar system add-on settings"""
     start_date: StringProperty(
         name="Start Date",
-        description="Animation start date (YYYY-MM-DD)",
+        description="Animation start date (YYYYMMDD)",
         default=SOLAR_DEFAULT_START_DATE,
-        maxlen=10
+        maxlen=8
     )
     end_date: StringProperty(
         name="End Date", 
-        description="Animation end date (YYYY-MM-DD)",
+        description="Animation end date (YYYYMMDD)",
         default=SOLAR_DEFAULT_END_DATE,
-        maxlen=10
+        maxlen=8
     )
     days_per_frame: IntProperty(
         name="Days/Frame",
@@ -625,8 +636,8 @@ def solar_setup_animation(planet_objects, comet_obj, comet_orbit, start_date, en
     """Setup animation for planets and comet"""
     rot_matrix = solar_get_ecliptic_rotation_matrix() if align_to_ecliptic else None
     
-    start = datetime.strptime(start_date, "%Y-%m-%d")
-    end = datetime.strptime(end_date, "%Y-%m-%d")
+    start = solar_parse_user_date(start_date)
+    end = solar_parse_user_date(end_date)
     
     total_days = (end - start).days
     total_frames = total_days // days_per_frame
@@ -704,7 +715,12 @@ class SOLARSYSTEM_OT_generate(Operator):
         
         rot_matrix = solar_get_ecliptic_rotation_matrix() if props.align_to_ecliptic else None
         
-        start_obj = datetime.strptime(props.start_date, "%Y-%m-%d")
+        try:
+            start_obj = solar_parse_user_date(props.start_date)
+            solar_parse_user_date(props.end_date)  # валидация до генерации
+        except ValueError as exc:
+            self.report({'ERROR'}, f"Дата (YYYYMMDD): {exc}")
+            return {'CANCELLED'}
         t0_jd = julian_date(start_obj.replace(tzinfo=timezone.utc))
         
         orbit_colors = [
