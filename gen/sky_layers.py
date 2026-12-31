@@ -23,7 +23,6 @@ import bpy
 
 from ..astro.layers import sample_ecliptic, sample_horizon
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
-from ..nodes.nss_constlines import build_constline_node_group
 from ..nodes.nss_dashline import build_dashline_node_group
 from ..nodes.nss_horizon import build_horizon_node_group
 from . import GENERATED_TAG

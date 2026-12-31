@@ -12,12 +12,10 @@
 
 import math
 import unittest
-from datetime import datetime, timezone
 
 from astro import ephemeris as E
 from astro import planets as P
 from astro.orbits import ecliptic_to_equatorial_deg, equatorial_radec_deg
-from astro.time_sideral import julian_date
 from tests.test_ephemeris import (
     JD_REF,
     REFERENCE_PLANETS,

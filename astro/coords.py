@@ -55,7 +55,11 @@ def parallactic_angle_deg(ha_deg: float, dec_deg: float, lat_deg: float) -> floa
     (зависит от широты и времени).
 
     Формула: tan q = sin H / (tan φ · cos δ − sin δ · cos H).
-    TODO(этап 1): сверить знак/конвенцию с независимой эфемеридой (JPL).
+
+    Знак/конвенция: q — от вертикального круга к северу полюса мира,
+    [0, 360). В боевом коде billboard'а Луны не используется (ориентация
+    лимба берётся из направления на Солнце, gen/moon.py); функция
+    оставлена как утилита с тестовым покрытием (tests/test_astro.py).
     """
     ha, dec, lat = _rad(ha_deg), _rad(dec_deg), _rad(lat_deg)
     q = math.atan2(

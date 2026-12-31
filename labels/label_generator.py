@@ -12,7 +12,6 @@
 
 import bpy
 import os
-import math
 from mathutils import Vector 
 from bpy.types import Panel, Operator, PropertyGroup
 from bpy.props import (

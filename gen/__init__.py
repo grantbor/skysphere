@@ -55,7 +55,7 @@ def _build_rotation_rig(context, settings):
     объектов — см. _parent_celestial).
     """
     import bpy
-    from mathutils import Matrix, Vector
+    from mathutils import Vector
 
     from ..astro.anim import pole_axis_enu
 

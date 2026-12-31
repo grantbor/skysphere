@@ -17,12 +17,10 @@ import bpy
 import math
 import numpy as np
 import urllib.request
-import urllib.parse
 import re
 import random
-import time
-from mathutils import Vector, Matrix
-from math import radians, sin, cos, sqrt, atan2, pi, degrees, tan, asin
+from mathutils import Vector
+from math import radians, sin, cos, sqrt, atan2, pi, tan, asin
 from datetime import datetime, timedelta, timezone
 from bpy.types import Panel, Operator, PropertyGroup
 from bpy.props import (StringProperty, FloatProperty, IntProperty, 
@@ -305,14 +303,6 @@ def solar_find_planet_objects(collection_name):
     
     return planet_objects
 
-def solar_find_sun_object():
-    """Find existing Sun object"""
-    sun = bpy.data.objects.get("Sun")
-    if sun:
-        print(f"  ✅ Using existing Sun object")
-        return sun
-    return None
-
 def solar_state_to_keplerian(r, v, mu=SOLAR_G):
     """Convert state vectors to Keplerian elements"""
     r = np.array(r)
@@ -409,7 +399,6 @@ def solar_get_comet_from_mpc_url(url):
     """
     Получение данных кометы напрямую из URL страницы MPC.
     """
-    import re
     from html.parser import HTMLParser
     
     class CometParser(HTMLParser):
@@ -1304,7 +1293,6 @@ def create_starlink_shell(num_planes, sats_per_plane, height_km, inclination,
                 mean_anomaly = (sat_idx * 360.0 / sats_per_plane) % 360
             
             # Случайная эпоха для каждого спутника (в пределах последних 10 дней)
-            from datetime import timedelta
             epoch_offset = timedelta(days=random.uniform(-10, 10))
             sat_epoch = start_date + epoch_offset
             
