@@ -60,7 +60,8 @@ Disk** (zip-архив, `blender_manifest.toml` в корне архива). Р�
 копирование в каталоги Blender системой расширений не поддерживается.
 
 Расширение требует доступ в интернет (модули Solar System/Satellites:
-Celestrak TLE, элементы комет со страниц MPC) — объявлен в манифесте.
+Celestrak TLE, элементы комет со страниц MPC; Meteor Showers: дозагрузка
+орбит родительских тел по MPC URL — опционально) — объявлен в манифесте.
 
 ## Источники данных
 
@@ -73,6 +74,15 @@ Celestrak TLE, элементы комет со страниц MPC) — объя
 - Solar System: собственное астро-ядро (Шлитер + кеплерова механика
   комет), верифицировано по JPL Horizons (DE441) и однократно по
   skyfield.mpc.comet_orbit; Satellites: Celestrak TLE.
+- Метеорные потоки: орбиты родительских тел — каталог meteorshowers.org
+  (Ian Webster), по данным NASA CAMS и Peter Jenniskens (SETI
+  Institute); нумерация потоков — IAU. Bundled-файл
+  `data/meteors/showers.json` (извлечён 2026-12-31; регенерация —
+  `tools/fetch_meteor_showers.py`). Орбитальные элементы — фактические
+  данные (авторским правом не покрываются); при использовании каталога
+  обязательна атрибуция meteorshowers.org (условие сайта).
+  Дозагрузка недостающих потоков — элементы орбит комет/астероидов
+  со страниц Minor Planet Center (MPC).
 
 ## Лицензия
 
