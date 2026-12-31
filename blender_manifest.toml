@@ -7,7 +7,7 @@ id = "cosmos"
 version = "0.2.0"
 name = "Cosmos"
 tagline = "Astronomy toolkit: night sky sphere, solar system, satellites, labels"
-maintainer = "Grant"
+maintainer = "grantbor"
 # Supported types: "add-on", "asset-library", "theme"
 type = "add-on"
 
@@ -17,7 +17,7 @@ license = [
   "SPDX:GPL-3.0-or-later",
 ]
 copyright = [
-  "2026 Grant",
+  "2026 grantbor",
 ]
 
 # Bundle-зависимостей нет: эфемериды — собственное астро-ядро astro/

@@ -64,4 +64,6 @@ Celestrak TLE, элементы комет со страниц MPC) — объя
 
 ## Лицензия
 
+Copyright (C) 2026 grantbor
+
 GPL-3.0-or-later, см. LICENSE.
