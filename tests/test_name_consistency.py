@@ -39,6 +39,7 @@ BPMODULES = [
     "nodes/nss_dashline.py",
     "nodes/nss_horizon.py",
     "nodes/nss_planets.py",
+    "nodes/nss_moon.py",
 ]
 
 

@@ -11,6 +11,11 @@ NightSkyMoon (позиция + фаза — поворот градиента ш
 base_frame хранится в кастомной проперти сцены "nightsky_base_frame"
 (выставляется при генерации). period_s = 0 → dt = 0 (статичное небо).
 
+Луна (рефактор grant, 2026-12): кроме позиции каждый кадр обновляются
+ориентация (базис +X → центр мира, +Z → северный полюс Луны; заменил
+Damped Track-констрейгент) и SunDir шейдера фазы (направление на
+Солнце в локальной системе Луны).
+
 Регистрация: register_handlers()/unregister_handlers() из register()/
 unregister() аддона; хэндлер идемпотентен и молчит при отсутствии
 объектов/пропертей (кадры без сгенерированной сцены не должны спамить).
@@ -18,16 +23,14 @@ unregister() аддона; хэндлер идемпотентен и молчи
 
 from __future__ import annotations
 
-import math
-
 import bpy
 
 from ..astro.anim import hours_per_frame
 from ..astro.layout import celestial_to_position
 from ..astro.moon import (
     moon_geocentric_state,
-    moon_phase_angle_deg,
-    moon_phase_rotation_deg,
+    moon_orientation_basis,
+    sun_direction_object_frame,
 )
 from ..astro.planets import (
     PLANETS,
@@ -35,6 +38,7 @@ from ..astro.planets import (
     sun_geocentric_state,
 )
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
+from ..gen.moon import basis_to_euler
 
 PLANETS_OBJECT_PREFIX = "NightSkyPlanet_"
 MOON_OBJECT_NAME = "NightSkyMoon"
@@ -76,12 +80,13 @@ def update_planets(settings, jd_anim: float) -> None:
 
 
 def update_moon(settings, jd_anim: float) -> None:
-    """Обновить позицию и фазу NightSkyMoon.
+    """Обновить позицию, ориентацию и фазу NightSkyMoon.
 
-    Фаза — поворот градиента в шейдере NSS_Moon_Shader (вход Rotation;
-    0° = полная Луна, 180° = новая). Ориентация объекта задаётся
-    Damped Track-констрейгентом на камеру (генерация) и здесь не
-    трогается.
+    Ориентация — свой базис (без констрейгентов): +X из Луны в центр
+    мира, +Z на северный полюс Луны (доворот диска физически корректен
+    для точки наблюдения и времени). Фаза — вход SunDir шейдера
+    NSS_Moon_Shader: направление на Солнце в локальной системе Луны
+    (полная Луна = SunDir ≈ +X, новая = −X).
     """
     obj = bpy.data.objects.get(MOON_OBJECT_NAME)
     if obj is None:
@@ -89,21 +94,25 @@ def update_moon(settings, jd_anim: float) -> None:
     lst = lst_degrees(jd_anim, settings.longitude)
 
     state = moon_geocentric_state(jd_anim)
-    phase = moon_phase_angle_deg(jd_anim)
+    basis = moon_orientation_basis(
+        state["ra_deg"], state["dec_deg"], lst, settings.latitude, jd_anim
+    )
     position = celestial_to_position(
         state["ra_deg"], state["dec_deg"], lst,
         settings.latitude, settings.sphere_radius,
     )
 
     obj.location = position
+    obj.rotation_euler = basis_to_euler(basis)
 
-    rot_deg = moon_phase_rotation_deg(phase)
+    sun_dir_obj = sun_direction_object_frame(
+        jd_anim, lst, settings.latitude, basis,
+    )
     mat = bpy.data.materials.get(MOON_MATERIAL_NAME)
     if mat is not None and mat.use_nodes:
         shader_node = mat.node_tree.nodes.get("MoonShader")
         if shader_node is not None:
-            shader_node.inputs["Rotation"].default_value = (
-                0.0, 0.0, math.radians(rot_deg))
+            shader_node.inputs["SunDir"].default_value = sun_dir_obj
 
 
 def update_sun(settings, jd_anim: float) -> None:

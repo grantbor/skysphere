@@ -113,28 +113,6 @@ class TestCoordinates(unittest.TestCase):
         self.assertAlmostEqual(co.hour_angle_deg(350.0, 10.0), 340.0, places=9)
 
 
-class TestMoonPhaseIndex(unittest.TestCase):
-    def test_landmarks(self):
-        from astro import moon
-        self.assertEqual(moon.phase_sprite_index(0.0), 0)    # новолуние
-        self.assertEqual(moon.phase_sprite_index(180.0), 14)  # полнолуние
-
-    def test_bounds(self):
-        from astro import moon
-        self.assertEqual(moon.phase_sprite_index(-45.0), moon.phase_sprite_index(315.0))
-        self.assertEqual(moon.phase_sprite_index(360.0), 0)
-        self.assertEqual(moon.phase_sprite_index(359.9), 0)  # wrap: 28 -> 0
-        self.assertIn(moon.phase_sprite_index(90.0), range(0, 28))
-
-    def test_monotonic_within_cycle(self):
-        from astro import moon
-        # Индексы монотонны на всём цикле (с wrap на 0)
-        idx = [moon.phase_sprite_index(p) for p in range(0, 360, 5)]
-        self.assertEqual(len(set(idx)), 28)  # все 28 индексов встречаются
-        self.assertEqual(max(idx), 27)
-        self.assertEqual(min(idx), 0)
-
-
 class TestParseUTC(unittest.TestCase):
     def test_full_iso(self):
         dt = ts.parse_utc("2000-01-01 00:00:00")

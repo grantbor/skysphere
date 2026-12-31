@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import math
 
+from .coords import altaz_from_ha_deg, altaz_to_unit_vector, hour_angle_deg
+from .layout import celestial_to_position
+from .orientation import look_basis, project_into_basis
 from .orbits import (
     Orbit,
     ecliptic_to_equatorial_deg,
@@ -26,6 +29,7 @@ from .planets import (
     day_number,
     obliquity_deg,
     precession_correction_deg,
+    sun_geocentric_state,
 )
 
 #: Элементы Луны (Шлитер, раздел 4): a — в радиусах Земли.
@@ -160,40 +164,75 @@ def illuminated_fraction(jd: float) -> float:
     return (1.0 - math.cos(phase)) / 2.0
 
 
-def phase_sprite_index(phase_angle_deg: float) -> int:
-    """Индекс спрайта фазы [0, 27] по углу фазы (элонгации).
+def moon_north_pole_radec_deg(jd: float) -> tuple[float, float]:
+    """Направление северного полюса вращения Луны (RA/Dec, equinox of date).
 
-    :param phase_angle_deg: элонгация Луна–Солнце [0, 360):
-        0° = новолуние, 180° = полнолуние. Растущая фаза — 0..180°,
-        убывающая — 180..360°.
-
-    маппинг: idx = round(phase / 360 * 28) mod 28; phase_00 = новолуние,
-    phase_14 ≈ полнолуние. Направление отсчёта и привязку к именованию
-    спрайтов заказчика согласовать при получении набора.
+    Полюс ⊥ орбитальной плоскости (нормаль по движению, правая рука):
+    n̂_эклип = (sin i·sin N, −cos N·sin i, cos i). Берём текущие элементы
+    Шлитера: узел N прецессирует (18.6-летний период) — учтён автоматически
+    через его вековую скорость; наклонение i считаем постоянным (5.1454°).
+    Собственное наклонение оси Луны к её орбите (~1.54°) не вводится:
+    для визуальной ориентации текстуры достаточно (ошибка ≤ 1.5°;
+    либрация ±7° — вне модели).
     """
-    phase = phase_angle_deg % 360.0
-    return int(round(phase / 360.0 * 28)) % 28
+    d = day_number(jd)
+    inc = math.radians(_MOON_ELEMENTS["i"][0])
+    node = math.radians(_MOON_ELEMENTS["N"][0] + _MOON_ELEMENTS["N"][1] * d)
+    # Нормаль орбиты в эклиптических координатах Шлитера:
+    nx = math.sin(node) * math.sin(inc)
+    ny = -math.cos(node) * math.sin(inc)
+    nz = math.cos(inc)
+    xe, ye, ze = ecliptic_to_equatorial_deg(nx, ny, nz, obliquity_deg(d))
+    return equatorial_radec_deg(xe, ye, ze)
 
 
-def phase_sprite_filename_index(sprite_index: int) -> str:
-    """Имя файла спрайта по 0-основанному индексу [0, 27].
+def moon_orientation_basis(
+    ra_deg: float, dec_deg: float, lst_deg: float, lat_deg: float, jd: float
+) -> tuple:
+    """Базис Луны: +X — из Луны в центр мира, +Z — на северный полюс Луны.
 
-    Набор заказчика 1-based: phase_01 = новолуние, phase_15 =
-    полнолуние, phase_28 = idx 27 (последняя убывающая фаза).
+    :return: (x̂, ŷ, ẑ) — локальные оси Луны в мировых координатах ENU
+        (X = восток, Y = север, Z = зенит; см. astro/layout).
+
+    ẑ — направление северного полюса вращения Луны (moon_north_pole_radec_deg),
+    спроецированное на плоскость ⊥ взгляду: доворот диска (position angle)
+    получается физически корректным для выбранной точки и времени
+    (grant, 2026-12: «поворот диска = реальное наклонение Луны»). Модельный
+    полюс не учитывает либрацию и собственное наклонение оси (~1.5°).
     """
-    return f"phase_{sprite_index % 28 + 1:02d}.png"
+    # Направление на Луну (ENU-единичный) и взгляд в центр мира
+    ha_moon = hour_angle_deg(lst_deg, ra_deg)
+    az_moon, alt_moon = altaz_from_ha_deg(ha_moon, dec_deg, lat_deg)
+    to_moon = altaz_to_unit_vector(az_moon, alt_moon)
+    # «Верх»: северный полюс Луны в ENU
+    ra_pole, dec_pole = moon_north_pole_radec_deg(jd)
+    ha_pole = hour_angle_deg(lst_deg, ra_pole)
+    az_pole, alt_pole = altaz_from_ha_deg(ha_pole, dec_pole, lat_deg)
+    up_pole = altaz_to_unit_vector(az_pole, alt_pole)
+    return look_basis(
+        (-to_moon[0], -to_moon[1], -to_moon[2]), up_pole
+    )
 
 
-def phase_sprite_filename(phase_angle_deg: float) -> str:
-    """Имя файла спрайта в data/moon/ по углу фазы (элонгации)."""
-    return phase_sprite_filename_index(phase_sprite_index(phase_angle_deg))
+def sun_direction_object_frame(
+    jd: float, lst_deg: float, lat_deg: float, basis
+) -> tuple[float, float, float]:
+    """Направление на Солнце в локальной системе Луны (для шейдера фазы).
 
+    Геоцентрический единичный вектор «наблюдатель → Солнце» (RA/Dec →
+    altaz → ENU, радиус 1.0). Направление Луна→Солнце отличается от
+    наблюдатель→Солнце не более чем на параллакс Луны (≤ 1°) — для
+    терминатора ничтожно.
 
-def moon_phase_rotation_deg(phase_angle_deg: float) -> float:
-    """Поворот градиента шейдера Луны, градусы [0, 360).
-
-    Дизайн grant (moon-01.py): 0° = полная Луна, 180° = новая.
-    θ = 180° − φ, где φ — элонгация (0 = новолуние, 180 = полнолуние).
-    Растущая/убывающая половина получают зеркальные θ (90° и 270°).
+    ВАЖНО (баг grant, 2026-12-31): нельзя считать хорду sun_pos −
+    moon_pos между точками на сфере: в соединении (RA/Dec Луны и
+    Солнца совпадают) вектор обращенияется в нуль, нормализация
+    усиливает шум float'ов → SunDir flip'ается хаотично (освещение
+    переключалось при «встрече» Луны и Солнца на орбите). Прямой
+    вектор на Солнце определён всегда.
     """
-    return (180.0 - (phase_angle_deg % 360.0)) % 360.0
+    sun_state = sun_geocentric_state(jd)
+    sun_unit = celestial_to_position(
+        sun_state["ra_deg"], sun_state["dec_deg"], lst_deg, lat_deg, 1.0
+    )
+    return project_into_basis(basis, sun_unit)

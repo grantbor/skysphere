@@ -1,72 +1,111 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Луна (bpy-слой): сфера с плавной фазой (дизайн grant, 2026-06).
+"""Луна (bpy-слой): UV-сфера с текстурой и детерминированной ориентацией.
 
-Заменил кроссфейд 28 спрайтов (dva плана: «двойной терминатор» на
-промежуточных фазах был виден всю месячную анимацию). Теперь:
+Рефактор (grant, 2026-12), заменил два решения предыдущей версии:
 
-    геометрия   — одновершинный mesh + GN-икосфера (паттерн планет,
-                  nodes/nss_planets.build_planet_node_group); радиус —
-                  угловой диаметр × chord × moon_visual_scale / 2;
-    ориентация  — Damped Track-констрейгент: локальный +X в камеру
-                  (scene.camera); констрейгент задаёт ориентацию,
-                  rotation_euler объекта не используется;
-    фаза        — шейдер-группа NSS_Moon_Shader (nodes/nss_moon.py,
-                  дизайн grant moon-01.py): линейный градиент в
-                  координатах объекта; вход Rotation поворачивает
-                  градиент (0° — полная Луна, 180° — новая).
-                  anim.update_moon обновляет Rotation каждый кадр:
-                  θ = 180° − φ (astro.moon.moon_phase_rotation_deg);
-    текстура    — позже (вход Color шейдера, по умолчанию белый).
+    геометрия   — UV-сфера 128×64 (astro/uv_sphere.uv_sphere_mesh, чистая
+                  топология) вместо GN-икосферы: только у сферы есть
+                  сферическая UV-развёртка под экваториальную текстуру.
+                  Радиус тот же: угловой диаметр × chord × scale / 2.
+                  Развёртка: центр текстуры (u = 0.5) смотрит на +X
+                  («видимая сторона»), полюсы текстурные вдоль ±Z;
+    ориентация — свой базис (astro/moon.moon_orientation_basis +
+                  astro/orientation.look_basis) вместо Damped Track:
+                  +X — из Луны в центр мира, +Z — на северный полюс
+                  вращения Луны (спроецирован ⊥ взгляду). Констрейменты
+                  трекинга давали неуправляемый доворот диска; поворот
+                  диска («реальное наклонение Луны для выбранной точки»)
+                  теперь физически корректен и обновляется в anim/;
+    фаза        — шейдер NSS_Moon_Shader (nodes/nss_moon.py): яркость =
+                  градиент от dot(object_coord, SunDir); SunDir — направление
+                  на Солнце в локальной системе Луны, anim/ пересчитывает
+                  его каждый кадр. Полная Луна = SunDir ≈ +X (Солнце за
+                  спиной наблюдателя), новая = −X;
+    текстура    — data/moon/Moon03.png (equirectangular), Mix(MULTIPLY)
+                  с входом Color → Emission.Color; без файла — белый диск.
 
 Позиция — astro.layout.celestial_to_position (RA/Dec Луны).
-
-Грабли Blender 5.3 учтены: дефолт сокета Material у GN-группы ставится
-ДО создания модификатора (set_group_material_default); интерфейсные
-сокеты шейдера — по уникальным именам.
+Грабли Blender 5.3 учтены: неоднозначные сокеты GN/шейдера — по ИНДЕКСУ
+(VectorMath DOT_PRODUCT: inputs[0]/inputs[1]); интерфейс шейдера —
+по уникальным именам.
 """
 
 from __future__ import annotations
 
-import math
+from pathlib import Path
 
 import bpy
+from mathutils import Matrix
 
 from ..astro.layout import celestial_to_position
 from ..astro.layers import chord_length_m, moon_angular_diameter_deg
 from ..astro.moon import (
     moon_geocentric_state,
-    moon_phase_angle_deg,
-    moon_phase_rotation_deg,
+    moon_orientation_basis,
+    sun_direction_object_frame,
 )
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
+from ..astro.uv_sphere import UV_SPHERE_RINGS, UV_SPHERE_SEGMENTS, uv_sphere_mesh
 from ..nodes.nss_moon import build_moon_shader_group
-from ..nodes.nss_planets import build_planet_node_group
 from . import GENERATED_TAG
-from .materials import set_group_material_default
 
 OBJECT_NAME = "NightSkyMoon"
 MATERIAL_NAME = "NSS_Moon"
 SHADER_GROUP_NAME = "NSS_Moon_Shader"
-GN_GROUP_NAME = "NSS_Moon_Sphere"
 
-#: имя узла шейдера в материале (anim ищет его для обновления Rotation)
+#: имя узла шейдера в материале (anim ищет его для обновления SunDir)
 SHADER_NODE_NAME = "MoonShader"
 
-#: цвет светящегося диска (пока без текстуры — белый, дефолт grant)
+#: цвет диска-заглушки / множитель текстуры (дефолт grant)
 MOON_COLOR = (1.0, 1.0, 1.0, 1.0)
 
-#: имя Damped Track-констрейгента (объект удаляется целиком — по имени не нужен)
-TRACK_CONSTRAINT_NAME = "MoonTrackCamera"
+#: каталог bundled-данных Луны и кандидаты текстуры (первый найденный)
+MOON_DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "moon"
+MOON_TEXTURE_CANDIDATES = ("Moon03.png", "moon_equirect.png", "moon.jpg")
 
 
-def _build_moon_material(phase_deg: float) -> bpy.types.Material:
-    """NSS_Moon: шейдер-группа Луны -> Output Surface.
+def basis_to_euler(basis) -> tuple[float, float, float]:
+    """Базис (локальные оси в мировых координатах) → Euler для rotation_euler.
+
+    Матрица с СТРОКАМИ = локальные оси — это world→local; object matrix
+    (local→world) — её транспонирование (ортогональная → обратная =
+    транспонированная).
+    """
+    x, y, z = basis
+    return Matrix((x, y, z)).transposed().to_euler("XYZ")
+
+
+def _load_moon_image():
+    """Image-данные текстуры Луны из data/moon/ или None (белый диск).
+
+    Дат blocks переиспользуются по имени (идемпотентная регенерация не
+    плодит копии).
+    """
+    for fname in MOON_TEXTURE_CANDIDATES:
+        path = MOON_DATA_DIR / fname
+        if not path.is_file():
+            continue
+        existing = bpy.data.images.get(fname)
+        if existing is not None:
+            return existing
+        image = bpy.data.images.load(str(path))
+        image.name = fname
+        return image
+    print(
+        f"⚠️ NightSkyMoon: текстура не найдена в {MOON_DATA_DIR} "
+        f"(кандидаты: {', '.join(MOON_TEXTURE_CANDIDATES)}) — белый диск"
+    )
+    return None
+
+
+def _build_moon_material(image, sun_dir) -> bpy.types.Material:
+    """NSS_Moon: шейдер-группа Луны (текстура + фаза) → Output Surface.
 
     Имя начинается с MATERIAL_NAME_PREFIX (NSS_) — cleanup_generated
     удаляет материал по префиксу (Material не поддерживает ID-проперти
     в Blender 5.3).
     """
-    shader_group = build_moon_shader_group(SHADER_GROUP_NAME)
+    shader_group = build_moon_shader_group(SHADER_GROUP_NAME, image=image)
     mat = bpy.data.materials.new(MATERIAL_NAME)
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
@@ -80,9 +119,9 @@ def _build_moon_material(phase_deg: float) -> bpy.types.Material:
     grp.name = SHADER_NODE_NAME
     grp.location = (0, 0)
     grp.inputs["Color"].default_value = MOON_COLOR
-    # начальная фаза; дальше Rotation обновляется каждый кадр в anim
-    grp.inputs["Rotation"].default_value = (
-        0.0, 0.0, math.radians(moon_phase_rotation_deg(phase_deg)))
+    # начальное направление на Солнце вычислено при генерации; дальше
+    # anim.update_moon пересчитывает его каждый кадр
+    grp.inputs["SunDir"].default_value = sun_dir
 
     links.new(grp.outputs["Emission"], output.inputs["Surface"])
     return mat
@@ -95,8 +134,9 @@ def build(context, settings) -> bpy.types.Object:
     lst = lst_degrees(jd, settings.longitude)
 
     state = moon_geocentric_state(jd)
-    phase = moon_phase_angle_deg(jd)
-
+    basis = moon_orientation_basis(
+        state["ra_deg"], state["dec_deg"], lst, settings.latitude, jd
+    )
     position = celestial_to_position(
         state["ra_deg"], state["dec_deg"], lst, settings.latitude,
         settings.sphere_radius,
@@ -106,33 +146,31 @@ def build(context, settings) -> bpy.types.Object:
     radius = chord_length_m(settings.sphere_radius, ang_diam) \
         * settings.moon_visual_scale / 2.0
 
-    # GN-икосфера (паттерн планет) + дефолт сокета Material до модификатора
-    group = build_planet_node_group(
-        settings.sphere_radius, GN_GROUP_NAME, radius_m=radius)
-    set_group_material_default(group, "Material", _build_moon_material(phase))
-
+    # Геометрия: UV-сфера с развёрткой под экваториальную текстуру
+    vertices, faces, face_uvs = uv_sphere_mesh(
+        UV_SPHERE_SEGMENTS, UV_SPHERE_RINGS, radius
+    )
     mesh = bpy.data.meshes.new(OBJECT_NAME)
-    mesh.from_pydata([(0.0, 0.0, 0.0)], [], [])
+    mesh.from_pydata(vertices, [], faces)
     mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for polygon, uvs in zip(mesh.polygons, face_uvs):
+        for loop_index, uv in zip(polygon.loop_indices, uvs):
+            uv_layer.data[loop_index].uv = uv
+
+    mesh.materials.append(
+        _build_moon_material(
+            _load_moon_image(),
+            sun_direction_object_frame(jd, lst, settings.latitude, basis),
+        )
+    )
 
     obj = bpy.data.objects.new(OBJECT_NAME, mesh)
     obj[GENERATED_TAG] = True
     obj.location = position
+    # Детерминированная ориентация (без констрейгентов): +X в центр мира,
+    # +Z на северный полюс Луны — доворот диска физически корректен
+    obj.rotation_euler = basis_to_euler(basis)
     context.collection.objects.link(obj)
-
-    modifier = obj.modifiers.new(name=GN_GROUP_NAME, type='NODES')
-    modifier.node_group = group
-
-    # локальный +X в камеру: видимое полушарие x > 0, фаза синтезируется
-    # поворотом градиента в шейдере (не освещением сцены)
-    camera = context.scene.camera
-    if camera is not None:
-        track = obj.constraints.new('DAMPED_TRACK')
-        track.name = TRACK_CONSTRAINT_NAME
-        track.track_axis = 'TRACK_X'
-        track.target = camera
-    else:
-        print("⚠️ NightSkyMoon: в сцене нет камеры — констрейгент "
-              "Damped Track не создан")
 
     return obj

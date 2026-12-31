@@ -1,24 +1,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Шейдер-нода-группа NSS_Moon_Shader — плавная фаза Луны.
+"""Шейдер-нода-группа NSS_Moon_Shader — фаза + текстура Луны.
 
-Дизайн grant (moon-01.py, 2026-06): градиент в координатах объекта,
-поворотом через вход Rotation синтезируется фаза:
+Рефактор (grant, 2026-12): заменил трюк «Mapping + поворот градиента
+вокруг Z» на физически точный расчёт — фаза определяется положением
+Солнца относительно Луны:
 
-    TexCoord.Object -> Mapping(Point, Rotation) -> Gradient(LINEAR, ось X)
-        -> ColorRamp(0=чёрный .. 0.064=белый) -> Emission.Strength
-    Group Input.Color -> Emission.Color -> Group Output.Emission
+    TexCoord.Object -> VectorMath DOT_PRODUCT(object_coord, SunDir)
+        -> ColorRamp(0=чёрный .. TERMINATOR_SOFTNESS=белый)
+        -> Emission.Strength
+    [Image Texture (equirectangular, по UV)] -> Mix(MULTIPLY, factor=1)
+        c входом Color -> Emission.Color
+    Group Output.Emission
 
-Объект Луны отслеживается по камере Damped Track-констрейнтом
-(локальный +X в камеру), поэтому видимое полушарие — x > 0: при Rotation = 0° градиент
-вдоль +X — полная Луна; поворот вокруг Z на 180° разворачивает градиент
-в −X — новая Луна; 90° — половина диска (терминатор — прямая).
-anim.update_moon обновляет Rotation каждый кадр: θ = 180° − φ
-(φ — элонгация, astro.moon.moon_phase_rotation_deg).
+SunDir — направление на Солнце В ЛОКАЛЬНОЙ СИСТЕМЕ Луны (единичный
+вектор; gen/sun_direction_object_frame + anim.update_moon пересчитывают
+его каждый кадр). Смысл: видимая сторона освещена полностью, когда
+Солнце за спиной наблюдателя (SunDir ≈ +X — «0° разворота» из дизайна
+moon-01); новая Луна — SunDir ≈ −X; терминатор — большой круг ⊥ SunDir.
+Яркость = dot(p, ŝ): p — координаты точки в метрах (объект), поэтому
+TERMINATOR_SOFTNESS сохраняет тот же смысл (метрическая ширина полосы),
+что и у старого градиента.
 
-Текстура поверхности — позже (вход Color, по умолчанию белый).
+Текстура: image передаётся в build (data/moon/Moon03.png); без image
+Mix отсутствует — Emission.Color = вход Color (белый диск-заглушка).
 
-Грабли Blender 5.3: сокеты Mapping/Gradient/Emission имеют уникальные
-имена — берём по имени; у ColorRamp элементы по индексу.
+Грабли Blender 5.3: у VectorMath DOT_PRODUCT два однотипных входа
+«Vector» — берём по ИНДЕКСУ (inputs[0]/inputs[1]); у ShaderNodeMix
+(A/B RGBA) индексы 6/7 (дизайн grant, moon_Material_01.py); сокеты
+интерфейса — по уникальным именам.
 """
 
 from __future__ import annotations
@@ -27,20 +36,28 @@ import bpy
 
 GROUP_NAME = "NSS_Moon_Shader"
 
-#: ширина мягкого терминатора в координатах объекта (grant, moon-01.py)
+#: ширина мягкого терминатора в метрах координат объекта (grant, moon-01.py)
 TERMINATOR_SOFTNESS = 0.06438066065311432
 
 
-def build_moon_shader_group(name: str = GROUP_NAME) -> bpy.types.NodeTree:
-    """Построить шейдер-группу Луны (входы Rotation, Color; выход Emission)."""
+def build_moon_shader_group(
+    name: str = GROUP_NAME, image: bpy.types.Image | None = None
+) -> bpy.types.NodeTree:
+    """Построить шейдер-группу Луны.
+
+    :param image: equirectangular-текстура Луны (или None — белый диск).
+    Входы: SunDir (вектор), Color (цвет). Выход: Emission (шейдер).
+    """
     tree = bpy.data.node_groups.new(type='ShaderNodeTree', name=name)
 
     out = tree.interface.new_socket(
         name="Emission", in_out='OUTPUT', socket_type='NodeSocketShader')
-    rot = tree.interface.new_socket(
-        name="Rotation", in_out='INPUT', socket_type='NodeSocketVector')
-    rot.subtype = 'EULER'
-    rot.default_value = (0.0, 0.0, 0.0)
+    sun_dir = tree.interface.new_socket(
+        name="SunDir", in_out='INPUT', socket_type='NodeSocketVector')
+    sun_dir.default_value = (1.0, 0.0, 0.0)
+    sun_dir.description = (
+        "Направление на Солнце в локальной системе Луны (единичный вектор)"
+    )
     col = tree.interface.new_socket(
         name="Color", in_out='INPUT', socket_type='NodeSocketColor')
     col.default_value = (1.0, 1.0, 1.0, 1.0)
@@ -53,28 +70,45 @@ def build_moon_shader_group(name: str = GROUP_NAME) -> bpy.types.NodeTree:
     group_out.is_active_output = True
 
     coord = nodes.new('ShaderNodeTexCoord')
-    coord.location = (-600, 40)
-    mapping = nodes.new('ShaderNodeMapping')
-    mapping.vector_type = 'POINT'
-    mapping.location = (-407, 20)
-    gradient = nodes.new('ShaderNodeTexGradient')
-    gradient.gradient_type = 'LINEAR'
-    gradient.location = (-37, 50)
+    coord.location = (-600, -40)
+    # DOT_PRODUCT: два входа «Vector» — по индексу (грабли 5.3)
+    dot = nodes.new('ShaderNodeVectorMath')
+    dot.operation = 'DOT_PRODUCT'
+    dot.location = (-380, 0)
     ramp = nodes.new('ShaderNodeValToRGB')
     ramp.color_ramp.interpolation = 'LINEAR'
     ramp.color_ramp.elements[0].position = 0.0
     ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
     ramp.color_ramp.elements[1].position = TERMINATOR_SOFTNESS
     ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
-    ramp.location = (123, 82)
+    ramp.location = (-160, 60)
     emission = nodes.new('ShaderNodeEmission')
     emission.location = (402, 270)
 
-    links.new(coord.outputs['Object'], mapping.inputs['Vector'])
-    links.new(group_in.outputs['Rotation'], mapping.inputs['Rotation'])
-    links.new(mapping.outputs['Vector'], gradient.inputs['Vector'])
-    links.new(gradient.outputs['Color'], ramp.inputs['Fac'])
+    links.new(coord.outputs['Object'], dot.inputs[0])
+    links.new(group_in.outputs['SunDir'], dot.inputs[1])
+    links.new(dot.outputs['Value'], ramp.inputs['Fac'])
     links.new(ramp.outputs['Color'], emission.inputs['Strength'])
-    links.new(group_in.outputs['Color'], emission.inputs['Color'])
     links.new(emission.outputs['Emission'], group_out.inputs['Emission'])
+
+    if image is not None:
+        tex = nodes.new('ShaderNodeTexImage')
+        tex.location = (-380, 330)
+        tex.image = image
+        tex.extension = 'REPEAT'
+        tex.interpolation = 'Linear'
+        # Mix(MULTIPLY, factor=1): Color × текстура → Emission.Color
+        # (индексы 6/7 = A/B при data_type='RGBA' — дизайн grant)
+        mix = nodes.new('ShaderNodeMix')
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.factor_mode = 'UNIFORM'
+        mix.location = (-60, 330)
+        mix.inputs[0].default_value = 1.0
+        links.new(tex.outputs['Color'], mix.inputs[7])
+        links.new(group_in.outputs['Color'], mix.inputs[6])
+        links.new(mix.outputs[2], emission.inputs['Color'])
+    else:
+        links.new(group_in.outputs['Color'], emission.inputs['Color'])
+
     return tree

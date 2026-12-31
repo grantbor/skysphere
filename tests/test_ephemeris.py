@@ -110,12 +110,10 @@ class TestMoonAgainstJpl(unittest.TestCase):
             f"интервал новолуние->полнолуние {delta} сут вне 12..17",
         )
 
-    def test_phase_angle_range_and_sprite(self):
+    def test_phase_angle_range(self):
         phase = moon.moon_phase_angle_deg(JD_REF)
         self.assertGreaterEqual(phase, 0.0)
         self.assertLess(phase, 360.0)
-        idx = moon.phase_sprite_index(phase)
-        self.assertIn(idx, range(28))
 
 
 class TestDayNumber(unittest.TestCase):

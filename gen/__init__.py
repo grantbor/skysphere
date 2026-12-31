@@ -126,6 +126,11 @@ def generate(context) -> None:
     from . import starfield
 
     cleanup_generated()
+    # Указанная дата приходится на ПЕРВЫЙ кадр сцены (решение grant,
+    # 2026-12-31): иначе она «сажалась» на кадр с курсором, и анимация
+    # отсчитывалась от него — сбивало с толку. base_frame в риге
+    # (_build_rotation_rig) затем равен frame_start.
+    context.scene.frame_set(context.scene.frame_start)
     settings = context.scene.night_sky
 
     celestial_objs = []
