@@ -30,6 +30,8 @@ from ..astro.moon import (
     moon_geocentric_state,
     moon_phase_angle_deg,
     phase_sprite_filename,
+    phase_sprite_filename_index,
+    phase_sprite_mix,
 )
 from ..astro.planets import (
     PLANETS,
@@ -110,14 +112,33 @@ def update_moon(settings, jd_anim: float) -> None:
     ))
     obj.rotation_euler = rot.to_euler()
 
-    # спрайт фазы: подменить картинку в материале (кешируется)
-    image_path = os.path.join(_MOON_DATA_DIR, phase_sprite_filename(phase))
+    # Плавная фаза: кроссфейд соседних спрайтов (PhaseA=floor, PhaseB=след.).
+    idx, frac = phase_sprite_mix(phase)
+    path_a = os.path.join(
+        _MOON_DATA_DIR, phase_sprite_filename_index(idx))
+    path_b = os.path.join(
+        _MOON_DATA_DIR, phase_sprite_filename_index((idx + 1) % 28))
     mat = bpy.data.materials.get(MOON_MATERIAL_NAME)
-    if mat is not None and mat.use_nodes and os.path.exists(image_path):
-        image = bpy.data.images.load(image_path, check_existing=True)
-        for node in mat.node_tree.nodes:
-            if node.type == 'TEX_IMAGE':
-                node.image = image
+    if mat is not None and mat.use_nodes and os.path.exists(path_a):
+        tree = mat.node_tree
+        node_a = tree.nodes.get("PhaseA")
+        if node_a is not None:
+            node_a.image = bpy.data.images.load(path_a, check_existing=True)
+            node_b = tree.nodes.get("PhaseB")
+            if node_b is not None and os.path.exists(path_b):
+                node_b.image = bpy.data.images.load(
+                    path_b, check_existing=True)
+            fade = tree.nodes.get("PhaseFade")
+            if fade is not None:
+                fade.outputs[0].default_value = frac
+        else:
+            # Старый материал (одна текстура): фолбэк на ступенчатую смену
+            image = bpy.data.images.load(
+                os.path.join(_MOON_DATA_DIR, phase_sprite_filename(phase)),
+                check_existing=True)
+            for node in tree.nodes:
+                if node.type == 'TEX_IMAGE':
+                    node.image = image
 
 
 def update_sun(settings, jd_anim: float) -> None:

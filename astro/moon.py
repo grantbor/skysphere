@@ -175,10 +175,27 @@ def phase_sprite_index(phase_angle_deg: float) -> int:
     return int(round(phase / 360.0 * 28)) % 28
 
 
-def phase_sprite_filename(phase_angle_deg: float) -> str:
-    """Имя файла спрайта в data/moon/ по углу фазы (элонгации).
+def phase_sprite_filename_index(sprite_index: int) -> str:
+    """Имя файла спрайта по 0-основанному индексу [0, 27].
 
     Набор заказчика 1-based: phase_01 = новолуние, phase_15 =
     полнолуние, phase_28 = idx 27 (последняя убывающая фаза).
     """
-    return f"phase_{phase_sprite_index(phase_angle_deg) + 1:02d}.png"
+    return f"phase_{sprite_index % 28 + 1:02d}.png"
+
+
+def phase_sprite_filename(phase_angle_deg: float) -> str:
+    """Имя файла спрайта в data/moon/ по углу фазы (элонгации)."""
+    return phase_sprite_filename_index(phase_sprite_index(phase_angle_deg))
+
+
+def phase_sprite_mix(phase_angle_deg: float) -> tuple[int, float]:
+    """(индекс, коэффициент кроссфейда) для ПЛАВНОЙ смены фазы.
+
+    t = phase/360·28; i = floor(t) mod 28; f = t − floor(t).
+    При f = 0 показан спрайт i, при f → 1 — спрайт (i+1) mod 28.
+    Непрерывно на всём [0, 360), включая переход 27 → 0.
+    """
+    t = (phase_angle_deg % 360.0) / 360.0 * 28.0
+    i = int(math.floor(t)) % 28
+    return i, t - math.floor(t)

@@ -38,7 +38,8 @@ from ..astro.layout import celestial_to_position
 from ..astro.moon import (
     moon_geocentric_state,
     moon_phase_angle_deg,
-    phase_sprite_filename,
+    phase_sprite_filename_index,
+    phase_sprite_mix,
 )
 from ..astro.planets import sun_geocentric_radec_deg
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
@@ -51,8 +52,15 @@ OBJECT_NAME = "NightSkyMoon"
 MATERIAL_NAME = "NSS_Moon"
 
 
-def _build_material(image_path: str) -> bpy.types.Material:
-    """Материал спрайта: Emission + Transparent по alpha.
+def _build_material(image_a_path: str, image_b_path: str,
+                    fade: float) -> bpy.types.Material:
+    """Материал спрайта с ПЛАВНЫМ кроссфейдом фазы.
+
+    Раскладка: PhaseA/PhaseB (два TEX_IMAGE) -> PhaseMix (ShaderNodeMix,
+    RGBA: A·(1−f)+B·f) -> Emission.Color; альфа смешивается отдельными
+    Math-нодами (alphaA·(1−f)+alphaB·f) -> Mix Shader с Transparent.
+    PhaseFade (ShaderNodeValue) — коэффициент кроссфейда; обновляется
+    каждый кадр в anim.update_moon.
 
     Имя начинается с MATERIAL_NAME_PREFIX (NSS_) — cleanup_generated
     удаляет материал по префиксу (Material не поддерживает ID-проперти
@@ -65,20 +73,66 @@ def _build_material(image_path: str) -> bpy.types.Material:
     nodes.clear()
 
     output = nodes.new("ShaderNodeOutputMaterial")
-    output.location = (400, 0)
+    output.location = (600, 0)
     mix = nodes.new("ShaderNodeMixShader")
-    mix.location = (200, 0)
+    mix.location = (400, 0)
     emission = nodes.new("ShaderNodeEmission")
-    emission.location = (0, 100)
+    emission.location = (200, 100)
     emission.inputs["Strength"].default_value = 1.0
     transparent = nodes.new("ShaderNodeBsdfTransparent")
-    transparent.location = (0, -100)
-    texture = nodes.new("ShaderNodeTexImage")
-    texture.location = (-300, 0)
-    texture.image = bpy.data.images.load(image_path, check_existing=True)
+    transparent.location = (200, -100)
 
-    links.new(texture.outputs["Color"], emission.inputs["Color"])
-    links.new(texture.outputs["Alpha"], mix.inputs["Fac"])
+    tex_a = nodes.new("ShaderNodeTexImage")
+    tex_a.name = "PhaseA"
+    tex_a.location = (-600, 150)
+    tex_a.image = bpy.data.images.load(image_a_path, check_existing=True)
+    tex_b = nodes.new("ShaderNodeTexImage")
+    tex_b.name = "PhaseB"
+    tex_b.location = (-600, -150)
+    tex_b.image = bpy.data.images.load(image_b_path, check_existing=True)
+
+    fade_node = nodes.new("ShaderNodeValue")
+    fade_node.name = "PhaseFade"
+    fade_node.location = (-600, -350)
+    fade_node.outputs[0].default_value = fade
+
+    # RGBA-микш: data_type задаём ДО линков; сокеты берём по индексам
+    # (ShaderNodeMix): inputs[0]=Factor(float), [6]=A(Color), [7]=B(Color),
+    # outputs[2]=Result(Color) — см. грабли Blender 5.3 в DEV.md.
+    rgba = nodes.new("ShaderNodeMix")
+    rgba.data_type = 'RGBA'
+    rgba.name = "PhaseMix"
+    rgba.blend_type = 'MIX'
+    rgba.clamp_factor = True
+    rgba.location = (-250, 0)
+    links.new(fade_node.outputs[0], rgba.inputs[0])
+    links.new(tex_a.outputs["Color"], rgba.inputs[6])
+    links.new(tex_b.outputs["Color"], rgba.inputs[7])
+
+    # Альфа: alphaA·(1−f) + alphaB·f — только базовые Math-ноды
+    # (сокеты стабильны между версиями).
+    one_minus = nodes.new("ShaderNodeMath")
+    one_minus.operation = 'SUBTRACT'
+    one_minus.name = "OneMinusFade"
+    one_minus.location = (-250, -250)
+    one_minus.inputs[1].default_value = 1.0
+    links.new(fade_node.outputs[0], one_minus.inputs[0])
+    alpha_a = nodes.new("ShaderNodeMath")
+    alpha_a.operation = 'MULTIPLY'
+    alpha_a.name = "AlphaA"
+    alpha_a.location = (-50, -200)
+    links.new(tex_a.outputs["Alpha"], alpha_a.inputs[0])
+    links.new(one_minus.outputs[0], alpha_a.inputs[1])
+    alpha_mix = nodes.new("ShaderNodeMath")
+    alpha_mix.operation = 'MULTIPLY_ADD'
+    alpha_mix.name = "AlphaMix"
+    alpha_mix.location = (100, -200)
+    links.new(tex_b.outputs["Alpha"], alpha_mix.inputs[0])
+    links.new(fade_node.outputs[0], alpha_mix.inputs[1])
+    links.new(alpha_a.outputs[0], alpha_mix.inputs[2])
+
+    links.new(rgba.outputs[2], emission.inputs["Color"])
+    links.new(alpha_mix.outputs[0], mix.inputs["Fac"])
     links.new(transparent.outputs[0], mix.inputs[1])
     links.new(emission.outputs[0], mix.inputs[2])
     links.new(mix.outputs[0], output.inputs["Surface"])
@@ -102,10 +156,14 @@ def build(context, settings) -> bpy.types.Object:
 
     state = moon_geocentric_state(jd)
     phase = moon_phase_angle_deg(jd)
-    sprite_name = phase_sprite_filename(phase)
-    image_path = os.path.join(_MOON_DATA_DIR, sprite_name)
-    if not os.path.exists(image_path):
-        raise FileNotFoundError(f"нет спрайта фазы Луны: {image_path}")
+    idx, frac = phase_sprite_mix(phase)
+    image_a = os.path.join(
+        _MOON_DATA_DIR, phase_sprite_filename_index(idx))
+    image_b = os.path.join(
+        _MOON_DATA_DIR, phase_sprite_filename_index((idx + 1) % 28))
+    for path in (image_a, image_b):
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"нет спрайта фазы Луны: {path}")
 
     position = celestial_to_position(
         state["ra_deg"], state["dec_deg"], lst, settings.latitude,
@@ -152,5 +210,5 @@ def build(context, settings) -> bpy.types.Object:
     obj.rotation_euler = rot.to_euler()
     obj.location = position
 
-    mesh.materials.append(_build_material(image_path))
+    mesh.materials.append(_build_material(image_a, image_b, frac))
     return obj
