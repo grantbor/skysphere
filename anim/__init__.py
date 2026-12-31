@@ -5,7 +5,7 @@
 драйвер на empty NightSkyCelestial (см. gen/__init__) — это дёшево и
 надёжно на рендере (depsgraph). Этот хэндлер дополняет его только для
 телец с независимым движением: NightSkyPlanets (вершины mesh) и
-NightSkyMoon (позиция, ориентация лимба, спрайт фазы).
+NightSkyMoon (позиция + фаза — поворот градиента шейдера).
 
 Модельное время: t = base + (frame − base_frame) × hours_per_frame;
 base_frame хранится в кастомной проперти сцены "nightsky_base_frame"
@@ -18,31 +18,23 @@ unregister() аддона; хэндлер идемпотентен и молчи
 
 from __future__ import annotations
 
-import os
+import math
 
 import bpy
-from mathutils import Matrix
 
 from ..astro.anim import hours_per_frame
 from ..astro.layout import celestial_to_position
-from ..astro.layers import billboard_basis
 from ..astro.moon import (
     moon_geocentric_state,
     moon_phase_angle_deg,
-    phase_sprite_filename,
-    phase_sprite_filename_index,
-    phase_sprite_mix,
+    moon_phase_rotation_deg,
 )
 from ..astro.planets import (
     PLANETS,
     planet_geocentric_radec_deg,
-    sun_geocentric_radec_deg,
     sun_geocentric_state,
 )
 from ..astro.time_sideral import julian_date, lst_degrees, parse_utc
-
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_MOON_DATA_DIR = os.path.join(_REPO_ROOT, "data", "moon")
 
 PLANETS_OBJECT_PREFIX = "NightSkyPlanet_"
 MOON_OBJECT_NAME = "NightSkyMoon"
@@ -84,7 +76,13 @@ def update_planets(settings, jd_anim: float) -> None:
 
 
 def update_moon(settings, jd_anim: float) -> None:
-    """Обновить позицию/ориентацию/спрайт фазы NightSkyMoon."""
+    """Обновить позицию и фазу NightSkyMoon.
+
+    Фаза — поворот градиента в шейдере NSS_Moon_Shader (вход Rotation;
+    0° = полная Луна, 180° = новая). Ориентация объекта задаётся
+    Damped Track-констрейгентом на камеру (генерация) и здесь не
+    трогается.
+    """
     obj = bpy.data.objects.get(MOON_OBJECT_NAME)
     if obj is None:
         return
@@ -96,49 +94,16 @@ def update_moon(settings, jd_anim: float) -> None:
         state["ra_deg"], state["dec_deg"], lst,
         settings.latitude, settings.sphere_radius,
     )
-    sun_ra, sun_dec = sun_geocentric_radec_deg(jd_anim)
-    sun_dir = celestial_to_position(
-        sun_ra, sun_dec, lst, settings.latitude, 1.0
-    )
 
     obj.location = position
-    x_axis, y_axis, z_axis = billboard_basis(
-        position, sun_dir, waning=(phase > 180.0)
-    )
-    rot = Matrix((
-        (x_axis[0], y_axis[0], z_axis[0]),
-        (x_axis[1], y_axis[1], z_axis[1]),
-        (x_axis[2], y_axis[2], z_axis[2]),
-    ))
-    obj.rotation_euler = rot.to_euler()
 
-    # Плавная фаза: кроссфейд соседних спрайтов (PhaseA=floor, PhaseB=след.).
-    idx, frac = phase_sprite_mix(phase)
-    path_a = os.path.join(
-        _MOON_DATA_DIR, phase_sprite_filename_index(idx))
-    path_b = os.path.join(
-        _MOON_DATA_DIR, phase_sprite_filename_index((idx + 1) % 28))
+    rot_deg = moon_phase_rotation_deg(phase)
     mat = bpy.data.materials.get(MOON_MATERIAL_NAME)
-    if mat is not None and mat.use_nodes and os.path.exists(path_a):
-        tree = mat.node_tree
-        node_a = tree.nodes.get("PhaseA")
-        if node_a is not None:
-            node_a.image = bpy.data.images.load(path_a, check_existing=True)
-            node_b = tree.nodes.get("PhaseB")
-            if node_b is not None and os.path.exists(path_b):
-                node_b.image = bpy.data.images.load(
-                    path_b, check_existing=True)
-            fade = tree.nodes.get("PhaseFade")
-            if fade is not None:
-                fade.outputs[0].default_value = frac
-        else:
-            # Старый материал (одна текстура): фолбэк на ступенчатую смену
-            image = bpy.data.images.load(
-                os.path.join(_MOON_DATA_DIR, phase_sprite_filename(phase)),
-                check_existing=True)
-            for node in tree.nodes:
-                if node.type == 'TEX_IMAGE':
-                    node.image = image
+    if mat is not None and mat.use_nodes:
+        shader_node = mat.node_tree.nodes.get("MoonShader")
+        if shader_node is not None:
+            shader_node.inputs["Rotation"].default_value = (
+                0.0, 0.0, math.radians(rot_deg))
 
 
 def update_sun(settings, jd_anim: float) -> None:

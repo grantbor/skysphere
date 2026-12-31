@@ -189,13 +189,11 @@ def phase_sprite_filename(phase_angle_deg: float) -> str:
     return phase_sprite_filename_index(phase_sprite_index(phase_angle_deg))
 
 
-def phase_sprite_mix(phase_angle_deg: float) -> tuple[int, float]:
-    """(индекс, коэффициент кроссфейда) для ПЛАВНОЙ смены фазы.
+def moon_phase_rotation_deg(phase_angle_deg: float) -> float:
+    """Поворот градиента шейдера Луны, градусы [0, 360).
 
-    t = phase/360·28; i = floor(t) mod 28; f = t − floor(t).
-    При f = 0 показан спрайт i, при f → 1 — спрайт (i+1) mod 28.
-    Непрерывно на всём [0, 360), включая переход 27 → 0.
+    Дизайн grant (moon-01.py): 0° = полная Луна, 180° = новая.
+    θ = 180° − φ, где φ — элонгация (0 = новолуние, 180 = полнолуние).
+    Растущая/убывающая половина получают зеркальные θ (90° и 270°).
     """
-    t = (phase_angle_deg % 360.0) / 360.0 * 28.0
-    i = int(math.floor(t)) % 28
-    return i, t - math.floor(t)
+    return (180.0 - (phase_angle_deg % 360.0)) % 360.0
