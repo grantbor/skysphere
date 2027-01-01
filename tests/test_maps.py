@@ -14,8 +14,10 @@ from astro.maps import (
     contour_levels,
     coverage_grid,
     equirect_uv,
+    find_greatest_eclipse,
     grid_value,
     marching_squares,
+    maximum_coverage_grid,
     uv_to_equirect,
 )
 
@@ -153,6 +155,55 @@ class TestRealEclipse2027(unittest.TestCase):
         self.assertLess(max(lats), 45.0)
         self.assertGreater(min(lons), 5.0)
         self.assertLess(max(lons), 50.0)
+
+
+class TestGreatestEclipseAndMaxField(unittest.TestCase):
+    """Момент наибольшей фазы и поле максимального покрытия (режим «лента»)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.jd = jd_tt_from_utc(2027, 8, 2, 10, 6, 41, delta_t=DELTA_T_2027)
+
+    def test_find_greatest_eclipse(self):
+        t_max, dist = find_greatest_eclipse(self.jd, delta_t=DELTA_T_2027)
+        drift_sec = (t_max - self.jd) * 86400.0
+        self.assertLess(abs(drift_sec), 120.0,
+                        f"наибольшая фаза смещена на {drift_sec:.0f} с")
+        # ось тени должна проходить сквозь Землю (тотальность)
+        self.assertLess(dist, 6378.137)
+
+    def test_maximum_coverage_grid(self):
+        # сетка 2° — быстро; время события ~5 ч → ~60 кадров
+        grid = maximum_coverage_grid(self.jd, step_deg=2.0,
+                                     delta_t=DELTA_T_2027)
+        self.assertGreater(grid["n_times"], 10)
+        # Люкс: максимум = тотальность
+        self.assertGreaterEqual(grid_value(grid, 25.687, 32.6396), 0.999)
+        # Новосибирск: вне затмения
+        self.assertEqual(grid_value(grid, 55.0, 82.93), 0.0)
+        # поле максимального ≥ моментного в любой проверенной точке
+        moment = coverage_grid(grid["jd_tt"], step_deg=2.0,
+                               delta_t=DELTA_T_2027)
+        for lat, lon in ((26.0, 32.0), (30.0, 20.0), (0.0, 30.0),
+                         (-20.0, 60.0), (50.0, 10.0)):
+            self.assertGreaterEqual(
+                grid_value(grid, lat, lon) + 1e-12,
+                grid_value(moment, lat, lon),
+                f"max < moment на ({lat}, {lon})",
+            )
+
+    def test_numpy_pure_consistency(self):
+        # векторный и чистый пути должны совпадать (сетка 4°, окно 10 мин)
+        kw = dict(step_deg=4.0, delta_t=DELTA_T_2027, time_step_min=10.0)
+        g_np = maximum_coverage_grid(self.jd, use_numpy=True, **kw)
+        g_py = maximum_coverage_grid(self.jd, use_numpy=False, **kw)
+        self.assertEqual(g_np["n_times"], g_py["n_times"])
+        self.assertEqual(g_np["nlat"], g_py["nlat"])
+        for i in range(0, len(g_np["values"]), 997):
+            self.assertAlmostEqual(
+                g_np["values"][i], g_py["values"][i], delta=1e-12,
+                msg=f"расхождение на индексе {i}",
+            )
 
 
 if __name__ == "__main__":
