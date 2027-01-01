@@ -543,11 +543,11 @@ def coverage_fraction(
     return area / (math.pi * a * a)
 
 
-def _shadow_axis_geometry(jd_tt: float) -> tuple[tuple, tuple] | None:
-    """(позиция центра Луны, единичное направление Солнце→Луна), км.
+def bodies_geocentric_vectors(jd_tt: float) -> tuple[tuple, tuple]:
+    """Геоцентрические экваториальные прямоугольные координаты (км) центров
+    Солнца и Луны: (sun_vec, moon_vec); Луна — видимая позиция (с нутацией).
 
-    Осью тени называем прямую через центр Луны вдоль направления
-    Солнце→Луна (тень направлена от Солнца через Луну к Земле).
+    Основа для быстрого расчёта поля покрытия на сетке (astro/maps.py).
     """
     sun = sun_geocentric(jd_tt)
     moon = moon_apparent(jd_tt)
@@ -560,11 +560,23 @@ def _shadow_axis_geometry(jd_tt: float) -> tuple[tuple, tuple] | None:
             dist_km * math.sin(dec),
         )
 
-    sx, sy, sz = vec(sun["ra_deg"], sun["dec_deg"], sun["dist_au"] * AU_KM)
-    mx, my, mz = vec(moon["ra_deg"], moon["dec_deg"], moon["dist_km"])
-    ux, uy, uz = mx - sx, my - sy, mz - sz
+    sun_vec = vec(sun["ra_deg"], sun["dec_deg"], sun["dist_au"] * AU_KM)
+    moon_vec = vec(moon["ra_deg"], moon["dec_deg"], moon["dist_km"])
+    return sun_vec, moon_vec
+
+
+def _shadow_axis_geometry(jd_tt: float) -> tuple[tuple, tuple]:
+    """(позиция центра Луны, единичное направление Солнце→Луна), км.
+
+    Осью тени называем прямую через центр Луны вдоль направления
+    Солнце→Луна (тень направлена от Солнца через Луну к Земле).
+    """
+    sun_vec, moon_vec = bodies_geocentric_vectors(jd_tt)
+    ux = moon_vec[0] - sun_vec[0]
+    uy = moon_vec[1] - sun_vec[1]
+    uz = moon_vec[2] - sun_vec[2]
     nu = math.sqrt(ux * ux + uy * uy + uz * uz)
-    return (mx, my, mz), (ux / nu, uy / nu, uz / nu)
+    return moon_vec, (ux / nu, uy / nu, uz / nu)
 
 
 def shadow_axis_distance_km(jd_tt: float) -> float:
